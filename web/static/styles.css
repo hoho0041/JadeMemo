@@ -67,7 +67,6 @@ h1, h2, p { margin: 0; }
 .button-primary:hover { background: var(--green-hover); }
 .button-quiet { color: var(--muted); background: transparent; }
 .button-quiet:hover { background: var(--green-light); color: var(--green-hover); }
-.install-button { border-color: var(--line); }
 
 .auth-page { min-height: 100dvh; }
 
@@ -80,7 +79,6 @@ h1, h2, p { margin: 0; }
 .auth-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   min-height: 100px;
 }
 
@@ -197,7 +195,7 @@ h1, h2, p { margin: 0; }
 
 .workspace { display: grid; grid-template-columns: 282px minmax(0, 1fr); min-height: 100dvh; }
 .sidebar { display: flex; flex-direction: column; min-width: 0; height: 100dvh; position: sticky; top: 0; border-right: 1px solid var(--line); }
-.sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 22px 20px 17px; }
+.sidebar-header { display: flex; align-items: center; padding: 22px 20px 17px; }
 .sidebar-tools { padding: 17px 16px 14px; }
 .sidebar-tools h1 { margin: 0 7px 13px; color: var(--muted); font-size: 13px; font-weight: 650; }
 .new-note { width: 100%; justify-content: flex-start; }

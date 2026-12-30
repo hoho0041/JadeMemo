@@ -1,25 +1,6 @@
-const installButton = document.querySelector("[data-install]");
-let installPrompt;
-
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch((error) => {
     console.warn("无法注册青笺的 Service Worker", error);
-  });
-}
-
-if (installButton) {
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    installPrompt = event;
-    installButton.hidden = false;
-  });
-
-  installButton.addEventListener("click", async () => {
-    if (!installPrompt) return;
-    const prompt = installPrompt;
-    installPrompt = undefined;
-    installButton.hidden = true;
-    await prompt.prompt();
   });
 }
 

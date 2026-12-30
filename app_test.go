@@ -9,6 +9,34 @@ import (
 	"testing"
 )
 
+func TestPagesOmitInstallButton(t *testing.T) {
+	app, err := newApp(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, page := range []struct {
+		name     string
+		template string
+		data     pageData
+	}{
+		{name: "login", template: "auth"},
+		{name: "register", template: "auth", data: pageData{Register: true}},
+		{name: "workspace", template: "workspace"},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			resp := httptest.NewRecorder()
+			app.render(resp, http.StatusOK, page.template, page.data)
+			if resp.Code != http.StatusOK {
+				t.Fatalf("render returned %d, want %d", resp.Code, http.StatusOK)
+			}
+			if strings.Contains(resp.Body.String(), "安装应用") {
+				t.Fatal("the page contains an install button")
+			}
+		})
+	}
+}
+
 func TestPrivateNotesThroughHTTP(t *testing.T) {
 	db, err := openStore(filepath.Join(t.TempDir(), "青笺 #test.db"))
 	if err != nil {
