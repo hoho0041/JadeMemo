@@ -15,7 +15,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-const schema = `
+const baseSchema = `
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL,
@@ -39,9 +39,23 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE INDEX IF NOT EXISTS notes_owner_updated ON notes(user_id, updated_at DESC, id DESC);
 `
 
+const adminMigration = `
+ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
+UPDATE users SET is_admin = 1 WHERE id = (SELECT MIN(id) FROM users);
+CREATE TABLE settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    registration_open INTEGER NOT NULL
+);
+INSERT INTO settings(id, registration_open) VALUES (1, 1);
+PRAGMA user_version = 1;
+`
+
 type user struct {
 	ID       int64
 	Username string
+	IsAdmin  bool
+	Enabled  bool
 }
 
 type note struct {
@@ -76,21 +90,85 @@ func openStore(path string) (*store, error) {
 	}
 
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if err := initializeSchema(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("initialize SQLite: %w", err)
 	}
 	return &store{db}, nil
 }
 
-func (s *store) createUser(ctx context.Context, username string, salt, key []byte) (int64, error) {
-	result, err := s.ExecContext(ctx,
-		"INSERT INTO users(username, username_key, password_salt, password_key) VALUES (?, ?, ?, ?)",
-		username, strings.ToLower(username), salt, key)
+func initializeSchema(db *sql.DB) error {
+	tx, err := db.Begin()
 	if err != nil {
-		return 0, err
+		return err
 	}
-	return result.LastInsertId()
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version == 0 {
+		if _, err := tx.Exec(baseSchema + adminMigration); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *store) registrationOpen(ctx context.Context) (bool, error) {
+	var open bool
+	err := s.QueryRowContext(ctx, "SELECT registration_open FROM settings WHERE id = 1").Scan(&open)
+	return open, err
+}
+
+func (s *store) setRegistrationOpen(ctx context.Context, open bool) error {
+	return requireChangedRow(s.ExecContext(ctx, "UPDATE settings SET registration_open = ? WHERE id = 1", open))
+}
+
+func (s *store) createUser(ctx context.Context, username string, salt, key []byte) (int64, error) {
+	// 在同一条写入语句中检查注册开关和首个账号，避免并发注册时重复授予权限。
+	var id int64
+	err := s.QueryRowContext(ctx, `
+		INSERT INTO users(username, username_key, password_salt, password_key, is_admin)
+		SELECT ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM users)
+		FROM settings WHERE id = 1 AND registration_open = 1
+		RETURNING id
+	`, username, strings.ToLower(username), salt, key).Scan(&id)
+	return id, err
+}
+
+func (s *store) users(ctx context.Context) ([]user, error) {
+	rows, err := s.QueryContext(ctx, "SELECT id, username, is_admin, enabled FROM users ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var users []user
+	for rows.Next() {
+		var u user
+		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.Enabled); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+func (s *store) setUserEnabled(ctx context.Context, id int64, enabled bool) error {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := requireChangedRow(tx.ExecContext(ctx, "UPDATE users SET enabled = ? WHERE id = ? AND is_admin = 0", enabled, id)); err != nil {
+		return err
+	}
+	if !enabled {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *store) credentials(ctx context.Context, username string) (int64, []byte, []byte, error) {
@@ -116,8 +194,10 @@ func (s *store) createSession(ctx context.Context, userID int64, tokenHash []byt
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", time.Now().Unix()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-		tokenHash, userID, expiry.Unix()); err != nil {
+	if err := requireChangedRow(tx.ExecContext(ctx, `
+		INSERT INTO sessions(token_hash, user_id, expires_at)
+		SELECT ?, id, ? FROM users WHERE id = ? AND enabled = 1
+	`, tokenHash, expiry.Unix(), userID)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -126,10 +206,10 @@ func (s *store) createSession(ctx context.Context, userID int64, tokenHash []byt
 func (s *store) sessionUser(ctx context.Context, tokenHash []byte) (user, error) {
 	var signedIn user
 	err := s.QueryRowContext(ctx, `
-		SELECT users.id, users.username
+		SELECT users.id, users.username, users.is_admin, users.enabled
 		FROM sessions JOIN users ON users.id = sessions.user_id
-		WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-	`, tokenHash, time.Now().Unix()).Scan(&signedIn.ID, &signedIn.Username)
+		WHERE sessions.token_hash = ? AND sessions.expires_at > ? AND users.enabled = 1
+	`, tokenHash, time.Now().Unix()).Scan(&signedIn.ID, &signedIn.Username, &signedIn.IsAdmin, &signedIn.Enabled)
 	return signedIn, err
 }
 

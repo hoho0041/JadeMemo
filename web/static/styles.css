@@ -320,6 +320,31 @@ h1, h2, p { margin: 0; }
 .delete-button:hover { color: #842e26; background: #faebe7; }
 .offline-page { display: grid; min-height: 100dvh; }
 
+.admin-link { margin-left: auto; padding-inline: 7px; color: var(--green); }
+.admin-page { width: min(840px, 100% - 32px); margin: 0 auto 48px; }
+.admin-header, .admin-registration { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-header { padding-block: 20px; border-bottom: 1px solid var(--line); }
+.admin-page h1 { margin: 32px 0 20px; font-size: clamp(26px, 4vw, 34px); }
+.admin-page h2 { font-size: 18px; }
+.admin-page h2 span, .current-user, .user-identity small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.admin-page h2 span { margin-left: 8px; }
+.admin-page p { margin-top: 5px; color: var(--muted); font-size: 14px; }
+.admin-registration, .user-table { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+.admin-registration { padding: 20px; margin-bottom: 32px; }
+.button-outline { background: var(--paper); color: var(--green); border-color: #b7c8b2; }
+.button-outline:hover { background: var(--green-light); }
+.user-table { width: 100%; margin-top: 16px; overflow: hidden; border-spacing: 0; font-size: 14px; text-align: left; }
+.user-table :is(th, td) { padding: 12px 20px; }
+.user-table thead { color: var(--muted); font-size: 13px; }
+.user-table tbody :is(th, td) { border-top: 1px solid var(--line); }
+.user-table tr > :last-child { text-align: right; }
+.user-table td { width: 18%; white-space: nowrap; }
+.user-table tr:target { background: #f1f5ee; }
+.user-identity { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.user-identity small { display: block; }
+.user-state { display: inline-block; padding: 3px 9px; border-radius: 20px; background: var(--green-light); color: var(--green); font-size: 13px; }
+.user-state.disabled { background: #faebe7; color: var(--danger); }
+
 @media (max-width: 840px) {
   .auth-header, .auth-layout { width: min(100% - 40px, 1216px); }
   .auth-panel { padding: 28px 0 28px 28px; }
@@ -328,6 +353,11 @@ h1, h2, p { margin: 0; }
 }
 
 @media (max-width: 640px) {
+  .admin-header { padding-block: 12px; }
+  .admin-registration { padding: 14px; flex-wrap: wrap; }
+  .user-table :is(th, td) { padding: 10px 7px; }
+  .user-identity .avatar { display: none; }
+  .user-table .button { padding-inline: 10px; }
   .auth-header { min-height: 72px; }
   .auth-layout { display: block; min-height: 0; margin-bottom: 30px; }
   .auth-visual { display: none; }

@@ -1,0 +1,63 @@
+{{define "admin"}}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  {{template "head" .}}
+  <title>管理后台 · 青笺</title>
+</head>
+<body class="admin-page">
+  <header class="admin-header">
+    {{template "brand" .}}
+    <a class="button button-quiet" href="/">返回笔记本</a>
+  </header>
+  <main>
+    <h1>管理后台</h1>
+    <section class="admin-registration" aria-labelledby="registration-title">
+      <div>
+        <h2 id="registration-title">账号注册</h2>
+        <p>{{if .RegistrationOpen}}注册已开放，访客可以创建账号。{{else}}注册已关闭，仅已有账号可登录。{{end}}</p>
+      </div>
+      <form method="post" action="/admin/registration">
+        {{if .RegistrationOpen}}
+          <button type="submit" class="button button-outline" name="enabled" value="0">关闭注册</button>
+        {{else}}
+          <button type="submit" class="button button-primary" name="enabled" value="1">开放注册</button>
+        {{end}}
+      </form>
+    </section>
+
+    <section aria-labelledby="users-title">
+      <h2 id="users-title">用户列表 <span>共 {{len .Users}} 人</span></h2>
+      <p>禁用账号会让用户在所有设备上退出，笔记保留。</p>
+      <table class="user-table" aria-labelledby="users-title">
+        <thead><tr><th scope="col">用户名</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+        <tbody>
+          {{range .Users}}
+          <tr id="user-{{.ID}}">
+            <th scope="row">
+              <div class="user-identity">
+                <span class="avatar" aria-hidden="true">{{initial .Username}}</span>
+                <div>{{.Username}}{{if .IsAdmin}}<small>管理员</small>{{end}}</div>
+              </div>
+            </th>
+            <td>{{if .Enabled}}<span class="user-state">已启用</span>{{else}}<span class="user-state disabled">已禁用</span>{{end}}</td>
+            <td>
+              {{if eq .ID $.User.ID}}<span class="current-user">当前账号</span>{{else}}
+              <form method="post" action="/admin/users/{{.ID}}">
+                {{if .Enabled}}
+                  <button type="submit" class="button button-quiet delete-button" name="enabled" value="0">禁用<span class="sr-only"> {{.Username}}</span></button>
+                {{else}}
+                  <button type="submit" class="button button-outline" name="enabled" value="1">启用<span class="sr-only"> {{.Username}}</span></button>
+                {{end}}
+              </form>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}

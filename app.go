@@ -29,14 +29,16 @@ type app struct {
 }
 
 type pageData struct {
-	Register bool
-	Username string
-	User     user
-	Notes    []note
-	Note     note
-	Editing  bool
-	Error    string
-	Status   string
+	RegistrationOpen bool
+	Users            []user
+	Register         bool
+	Username         string
+	User             user
+	Notes            []note
+	Note             note
+	Editing          bool
+	Error            string
+	Status           string
 }
 
 func newApp(store *store, secureCookie bool) (*app, error) {
@@ -71,6 +73,9 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /register", a.authPage(true))
 	mux.HandleFunc("POST /register", a.register)
 	mux.HandleFunc("POST /logout", a.logout)
+	mux.HandleFunc("GET /admin", a.requireAdmin(a.adminPage))
+	mux.HandleFunc("POST /admin/registration", a.requireAdmin(a.updateRegistration))
+	mux.HandleFunc("POST /admin/users/{id}", a.requireAdmin(a.updateUser))
 
 	mux.HandleFunc("GET /{$}", a.requireUser(a.home))
 	mux.HandleFunc("GET /notes/new", a.requireUser(a.newNote))

@@ -23,6 +23,7 @@ func TestPagesOmitInstallButton(t *testing.T) {
 		{name: "login", template: "auth"},
 		{name: "register", template: "auth", data: pageData{Register: true}},
 		{name: "workspace", template: "workspace"},
+		{name: "admin", template: "admin"},
 	} {
 		t.Run(page.name, func(t *testing.T) {
 			resp := httptest.NewRecorder()
@@ -37,12 +38,15 @@ func TestPagesOmitInstallButton(t *testing.T) {
 	}
 }
 
-func TestPrivateNotesThroughHTTP(t *testing.T) {
+type testRequest func(method, path string, form url.Values, session *http.Cookie, want int) *httptest.ResponseRecorder
+
+func newTestClient(t *testing.T) (testRequest, func(string) *http.Cookie) {
+	t.Helper()
 	db, err := openStore(filepath.Join(t.TempDir(), "青笺 #test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	app, err := newApp(db, false)
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +82,11 @@ func TestPrivateNotesThroughHTTP(t *testing.T) {
 		return cookies[0]
 	}
 
+	return request, register
+}
+
+func TestPrivateNotesThroughHTTP(t *testing.T) {
+	request, register := newTestClient(t)
 	signIn := request(http.MethodGet, "/", nil, nil, http.StatusSeeOther)
 	if signIn.Header().Get("Location") != "/login" {
 		t.Fatal("anonymous visitor was not sent to login")

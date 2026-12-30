@@ -40,7 +40,7 @@
           {{if .Register}}<p id="password-hint" class="field-hint">8–128 个字符。</p>{{end}}
           <button class="button button-primary auth-submit" type="submit">{{if .Register}}创建账号{{else}}登录{{end}}</button>
         </form>
-        <p class="auth-switch">{{if .Register}}已有账号？ <a href="/login">去登录</a>{{else}}第一次使用？ <a href="/register">创建账号</a>{{end}}</p>
+        <p class="auth-switch">{{if .Register}}已有账号？ <a href="/login">去登录</a>{{else if .RegistrationOpen}}第一次使用？ <a href="/register">创建账号</a>{{else}}目前已关闭注册。{{end}}</p>
       </div>
     </section>
   </main>

@@ -27,14 +27,37 @@ func (a *app) authPage(register bool) http.HandlerFunc {
 		case err == nil:
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 		case errors.Is(err, sql.ErrNoRows):
-			a.render(w, http.StatusOK, "auth", pageData{Register: register})
+			a.renderAuth(w, r, http.StatusOK, pageData{Register: register})
 		default:
 			serverError(w, err)
 		}
 	}
 }
 
+func (a *app) renderAuth(w http.ResponseWriter, r *http.Request, status int, data pageData) {
+	open, err := a.store.registrationOpen(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if data.Register && !open {
+		a.render(w, http.StatusForbidden, "auth", pageData{})
+		return
+	}
+	data.RegistrationOpen = open
+	a.render(w, status, "auth", data)
+}
+
 func (a *app) register(w http.ResponseWriter, r *http.Request) {
+	open, err := a.store.registrationOpen(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !open {
+		a.render(w, http.StatusForbidden, "auth", pageData{})
+		return
+	}
 	if !parseForm(w, r, authFormLimit) {
 		return
 	}
@@ -62,6 +85,8 @@ func (a *app) register(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := a.store.createUser(r.Context(), username, salt, key)
 	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		a.render(w, http.StatusForbidden, "auth", pageData{})
 	case duplicateUsername(err):
 		data.Error = "该用户名已被使用。"
 		a.render(w, http.StatusConflict, "auth", data)
@@ -80,7 +105,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	password := r.PostForm.Get("password")
 	data := pageData{Username: username, Error: "用户名或密码不正确。"}
 	if !validUsername(username) || !validPassword(password) {
-		a.render(w, http.StatusUnprocessableEntity, "auth", data)
+		a.renderAuth(w, r, http.StatusUnprocessableEntity, data)
 		return
 	}
 
@@ -99,7 +124,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if subtle.ConstantTimeCompare(key, expected) != 1 || id == 0 {
-		a.render(w, http.StatusUnprocessableEntity, "auth", data)
+		a.renderAuth(w, r, http.StatusUnprocessableEntity, data)
 		return
 	}
 	a.signIn(w, r, id)
@@ -109,7 +134,12 @@ func (a *app) signIn(w http.ResponseWriter, r *http.Request, userID int64) {
 	token := rand.Text()
 	hash := sha256.Sum256([]byte(token))
 	expiry := time.Now().Add(sessionLifetime)
-	if err := a.store.createSession(r.Context(), userID, hash[:], expiry); err != nil {
+	err := a.store.createSession(r.Context(), userID, hash[:], expiry)
+	if errors.Is(err, sql.ErrNoRows) {
+		a.renderAuth(w, r, http.StatusForbidden, pageData{Error: "账号已被禁用，请联系管理员。"})
+		return
+	}
+	if err != nil {
 		serverError(w, err)
 		return
 	}
