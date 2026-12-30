@@ -1,0 +1,22 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f8f3">
+<meta name="description" content="青笺是你的私人 Markdown 笔记本。">
+<link rel="icon" href="/static/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/app.js" defer></script>
+{{end}}
+
+{{define "brand"}}
+<a class="brand" href="/">
+  <img src="/static/icon-192.png" alt="" width="39" height="39">
+  <span>青笺</span>
+</a>
+{{end}}
+
+{{define "install"}}
+<button class="button button-quiet install-button" type="button" data-install hidden>安装应用</button>
+{{end}}

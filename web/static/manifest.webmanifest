@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "青笺 · 私人 Markdown 笔记",
+  "short_name": "青笺",
+  "lang": "zh-CN",
+  "description": "用 Markdown 记录灵感、清单和日常。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f8f3",
+  "theme_color": "#f7f8f3",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

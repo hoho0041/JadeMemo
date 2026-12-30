@@ -1,0 +1,99 @@
+{{define "workspace"}}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  {{template "head" .}}
+  <title>{{if .Note.Title}}{{.Note.Title}}{{else if .Editing}}新建笔记{{else}}我的笔记{{end}} · 青笺</title>
+</head>
+<body>
+  <div class="workspace{{if .Editing}} has-editor{{end}}">
+    <aside class="sidebar">
+      <header class="sidebar-header">{{template "brand" .}}{{template "install" .}}</header>
+      <div class="sidebar-tools">
+        <h1>我的笔记</h1>
+        <a class="button button-primary new-note" href="/notes/new"><span aria-hidden="true">+</span> 新建笔记</a>
+      </div>
+      {{if and .Status (not .Editing)}}<p class="mobile-notice" role="status">{{.Status}}</p>{{end}}
+      <nav class="note-list" aria-label="笔记列表">
+        {{range .Notes}}
+          <a class="note-link" href="/notes/{{.ID}}"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>
+            <span class="note-glyph" aria-hidden="true"></span>
+            <span class="note-link-text">
+              <span class="note-link-title">{{.Title}}</span>
+              {{if .Body}}<span class="note-link-excerpt">{{.Body}}</span>{{end}}
+            </span>
+            <span class="note-link-date" title="{{fullDate .UpdatedAt}}">{{shortDate .UpdatedAt}}</span>
+          </a>
+        {{else}}
+          <p class="sidebar-empty">暂无笔记</p>
+        {{end}}
+      </nav>
+      <footer class="account">
+        <span class="avatar" aria-hidden="true">{{initial .User.Username}}</span>
+        <span class="account-name">{{.User.Username}}</span>
+        <form action="/logout" method="post">
+          <button class="button button-quiet" type="submit">退出</button>
+        </form>
+      </footer>
+    </aside>
+
+    <main class="main-panel">
+      <header class="workspace-header">
+        <div class="workspace-heading">
+          <a class="mobile-back" href="/"><span aria-hidden="true">‹</span> 笔记列表</a>
+          <span class="workspace-label">{{if .Editing}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else}}笔记本{{end}}</span>
+        </div>
+        <div class="workspace-actions">
+          {{if .Editing}}
+            <span class="save-status" role="status" data-save-status>{{.Status}}</span>
+            <button class="button button-primary" type="submit" form="note-form">保存<span class="desktop-only">笔记</span></button>
+          {{end}}
+        </div>
+      </header>
+
+      {{if .Editing}}
+      <section class="editor">
+        {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+        <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}" method="post">
+          <label class="sr-only" for="note-title">笔记标题</label>
+          <input id="note-title" class="editor-title" name="title" value="{{.Note.Title}}" placeholder="未命名笔记" autocomplete="off" {{if not .Note.ID}}autofocus{{end}}>
+          <div class="editor-toolbar">
+            <div class="editor-modes" aria-label="编辑器视图" data-editor-modes hidden>
+              <button type="button" data-mode="edit" aria-pressed="true" aria-controls="note-body">编辑</button>
+              <button type="button" data-mode="preview" aria-pressed="false" aria-controls="markdown-preview">预览</button>
+            </div>
+            <span class="markdown-label">Markdown</span>
+          </div>
+          <label class="sr-only" for="note-body">Markdown 正文</label>
+          <textarea id="note-body" class="editor-body" name="body" placeholder="从这里开始写下你的想法…" spellcheck="false">
+{{.Note.Body}}</textarea>
+          <div id="markdown-preview" class="markdown-preview" aria-label="Markdown 预览" hidden></div>
+        </form>
+        <footer class="editor-footer">
+          {{if .Note.UpdatedAt}}<span>更新于 {{fullDate .Note.UpdatedAt}}</span>{{end}}
+          {{if .Note.ID}}
+            <form action="/notes/{{.Note.ID}}/delete" method="post" data-confirm-delete>
+              <button class="button button-quiet delete-button" type="submit">删除笔记</button>
+            </form>
+          {{end}}
+        </footer>
+      </section>
+      {{else}}
+      <section class="empty-state">
+        <div class="empty-icon" aria-hidden="true"><span class="note-glyph"></span></div>
+        {{if .Status}}<p class="empty-notice" role="status">{{.Status}}</p>{{end}}
+        {{if .Notes}}
+          <h2>打开一篇笔记</h2>
+          <p>从左侧选择笔记，或新建一篇。</p>
+        {{else}}
+          <h2>还没有笔记</h2>
+          <p>新建第一篇笔记，用 Markdown 写下你的想法。</p>
+        {{end}}
+        <a class="button button-primary" href="/notes/new"><span aria-hidden="true">+</span> 新建笔记</a>
+      </section>
+      {{end}}
+    </main>
+  </div>
+</body>
+</html>
+{{end}}

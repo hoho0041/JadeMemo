@@ -1,0 +1,86 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestPrivateNotesThroughHTTP(t *testing.T) {
+	db, err := openStore(filepath.Join(t.TempDir(), "青笺 #test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	app, err := newApp(db, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := app.routes()
+
+	request := func(method, path string, form url.Values, session *http.Cookie, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		if session != nil {
+			req.AddCookie(session)
+		}
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != want {
+			t.Fatalf("%s %s returned %d, want %d\n%s", method, path, resp.Code, want, resp.Body.String())
+		}
+		return resp
+	}
+
+	register := func(username string) *http.Cookie {
+		t.Helper()
+		resp := request(http.MethodPost, "/register", url.Values{
+			"username": {username}, "password": {"example password"},
+		}, nil, http.StatusSeeOther)
+		cookies := resp.Result().Cookies()
+		if len(cookies) != 1 || !cookies[0].HttpOnly {
+			t.Fatal("registration did not set an HttpOnly session cookie")
+		}
+		return cookies[0]
+	}
+
+	signIn := request(http.MethodGet, "/", nil, nil, http.StatusSeeOther)
+	if signIn.Header().Get("Location") != "/login" {
+		t.Fatal("anonymous visitor was not sent to login")
+	}
+	request(http.MethodGet, "/login", nil, nil, http.StatusOK)
+	owner := register("账号甲")
+	other := register("账号乙")
+	document := url.Values{"title": {"私有笔记"}, "body": {"\n# Markdown\r\n原始正文"}}
+	saved := request(http.MethodPost, "/notes", document, owner, http.StatusSeeOther)
+	privatePath := strings.SplitN(saved.Header().Get("Location"), "?", 2)[0]
+	home := request(http.MethodGet, "/", nil, other, http.StatusOK)
+	if strings.Contains(home.Body.String(), "私有笔记") {
+		t.Fatal("another account's notes appeared in the list")
+	}
+	request(http.MethodGet, privatePath, nil, other, http.StatusNotFound)
+	request(http.MethodPost, privatePath, url.Values{"title": {"不同的标题"}}, other, http.StatusNotFound)
+	request(http.MethodPost, privatePath+"/delete", nil, other, http.StatusNotFound)
+	view := request(http.MethodGet, privatePath, nil, owner, http.StatusOK)
+	if !strings.Contains(view.Body.String(), "私有笔记") || !strings.Contains(view.Body.String(), "# Markdown\n原始正文") {
+		t.Fatal("the owner's note changed")
+	}
+	if view.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("the private note response allowed caching")
+	}
+	request(http.MethodPost, privatePath, url.Values{"title": {"更新标题"}}, owner, http.StatusSeeOther)
+	updated := request(http.MethodGet, privatePath, nil, owner, http.StatusOK)
+	if !strings.Contains(updated.Body.String(), "更新标题") {
+		t.Fatal("the owner could not update the note")
+	}
+	request(http.MethodPost, privatePath+"/delete", nil, owner, http.StatusSeeOther)
+	request(http.MethodGet, privatePath, nil, owner, http.StatusNotFound)
+	request(http.MethodPost, "/logout", nil, owner, http.StatusSeeOther)
+	request(http.MethodGet, "/", nil, owner, http.StatusSeeOther)
+}
