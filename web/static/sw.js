@@ -1,10 +1,11 @@
 const cachePrefix = "qingjian-public-";
-const cacheName = cachePrefix + "v2";
+const cacheName = cachePrefix + "v4";
 const offlinePage = "/static/offline.html";
 const publicAssets = [
   offlinePage,
   "/static/styles.css",
   "/static/app.js",
+  "/static/editor.js",
   "/static/icon-192.png",
   "/static/icon-512.png",
   "/static/apple-touch-icon.png",

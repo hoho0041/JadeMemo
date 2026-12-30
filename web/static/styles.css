@@ -276,44 +276,61 @@ h1, h2, p { margin: 0; }
 .empty-state .button { margin-top: 23px; }
 .empty-notice { margin-bottom: 10px; color: var(--green); font-size: 13px; }
 
-.editor { display: flex; flex: 1; flex-direction: column; width: min(100%, 900px); margin-inline: auto; padding: 26px clamp(23px, 5vw, 66px) 15px; }
+.editor { display: flex; flex: 1; flex-direction: column; width: min(100%, 960px); margin-inline: auto; padding: 23px clamp(16px, 3vw, 46px) 15px; }
 .editor-form { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .editor-title { width: 100%; padding: 7px 0 15px; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: clamp(28px, 4.4vw, 43px); font-weight: 720; letter-spacing: -0.045em; }
 .editor-title::placeholder { color: #67776a; }
-.editor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; margin-bottom: 11px; border-bottom: 1px solid var(--line); }
-.editor-modes { display: flex; gap: 4px; align-self: stretch; }
-.editor-modes button { padding: 4px 12px 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; }
-.editor-modes button[aria-pressed="true"] { border-bottom-color: var(--green); color: var(--green); font-weight: 700; }
-.editor-modes button:hover { background: #f0f3ec; }
-.markdown-label { margin-left: auto; color: var(--muted); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; }
+.editor-toolbar { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; padding: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--background); }
+.editor-toolbar button { min-width: 37px; min-height: 38px; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--green); font-size: 13px; white-space: nowrap; }
+.editor-toolbar button:hover { border-color: var(--line); background: var(--green-light); }
+.editor-toolbar button :is(b, i, s) { font-family: Georgia, serif; font-size: 17px; }
 .editor-body {
   flex: 1;
   width: 100%;
-  min-height: 320px;
+  min-height: 240px;
   resize: vertical;
-  padding: 12px 2px;
-  border: 0;
-  border-radius: 3px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
   background: transparent;
   color: var(--ink);
   font-family: "IBM Plex Mono", ui-monospace, "Microsoft YaHei", monospace;
   font-size: 16px;
   line-height: 1.7;
+  tab-size: 4;
 }
 .editor-body::placeholder { color: #6f7d71; }
-.markdown-preview { flex: 1; min-height: 320px; padding: 12px 2px; font-size: 16px; line-height: 1.7; overflow-wrap: anywhere; }
-.preview-empty { color: var(--muted); }
-.markdown-preview :is(h1, h2, h3, h4, p, ul, ol, pre, table, blockquote) { margin: 0 0 0.85em; }
-.markdown-preview a { color: var(--green); text-underline-offset: 3px; }
-.markdown-preview img { max-width: 100%; height: auto; }
-.markdown-preview blockquote { padding-left: 14px; border-left: 3px solid #afc2a8; color: var(--muted); }
-.markdown-preview :is(pre, code) { border-radius: 5px; background: #edf1e8; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.9em; }
-.markdown-preview code { padding: 2px 4px; }
-.markdown-preview pre { padding: 13px; overflow: auto; }
-.markdown-preview pre code { padding: 0; font-size: inherit; }
-.markdown-preview table { display: block; max-width: 100%; border-collapse: collapse; overflow-x: auto; }
-.markdown-preview :is(th, td) { padding: 5px 10px; border: 1px solid var(--line); text-align: left; }
-.markdown-preview th { background: var(--green-light); }
+#live-editor { display: flex; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 9px; }
+#live-editor:focus-within { border-color: #afc2a8; }
+#live-editor .cm-editor { width: 100%; min-width: 0; outline: none; }
+#live-editor .cm-scroller { font-family: inherit; }
+#live-editor .cm-content { min-height: clamp(320px, calc(100dvh - 265px), 730px); padding: 16px clamp(10px, 2vw, 22px); font-size: 16px; line-height: 1.65; }
+#live-editor .cm-line { padding-inline: 0; }
+#live-editor .cm-placeholder, .md-syntax { color: var(--muted); }
+#live-editor .md-heading { font-weight: 700; }
+.md-h1 { font-size: 1.85em; }
+.md-h2 { font-size: 1.52em; }
+.md-h3 { font-size: 1.28em; }
+.md-h4 { font-size: 1.12em; }
+.md-h5, .md-h6 { font-size: 1em; color: var(--green); }
+#live-editor .md-setext-marker { min-height: 0; font-size: 0; line-height: 0; }
+.md-marker, .md-task, .md-link { color: var(--green); }
+.md-task { display: inline-block; min-width: 20px; cursor: pointer; text-align: center; }
+.md-link { text-decoration: underline; text-underline-offset: 3px; }
+.md-image { max-width: 100%; max-height: 360px; vertical-align: middle; }
+#live-editor .md-quote { padding-left: 12px; border-left: 3px solid #afc2a8; color: var(--muted); }
+.md-rule { border-bottom: 1px solid var(--line); }
+#live-editor :is(.md-code-line, .md-table-source, code) { font-family: "IBM Plex Mono", ui-monospace, "Microsoft YaHei", monospace; }
+#live-editor code.md-inline { border-radius: 4px; background: #edf1e8; }
+#live-editor .md-code-line { padding-inline: 10px; background: #edf1e8; }
+.md-block-widget { max-width: 100%; overflow: auto; cursor: text; }
+.md-block-widget pre { margin: 0; padding: 9px 10px; border-radius: 6px; background: #edf1e8; overflow: auto; }
+.md-block-widget code > span { display: block; }
+.md-block-widget table { width: max-content; max-width: 100%; border-collapse: collapse; white-space: normal; }
+.md-block-widget :is(th, td) { padding: 5px 10px; border: 1px solid var(--line); overflow-wrap: anywhere; text-align: left; }
+.md-block-widget th { background: var(--green-light); }
+.md-block-widget .md-align-center { text-align: center; }
+.md-block-widget .md-align-right { text-align: right; }
 .editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .editor-footer form { margin-left: auto; }
 .delete-button { color: var(--danger); }
@@ -382,5 +399,5 @@ h1, h2, p { margin: 0; }
   .mobile-back span { font-size: 23px; line-height: 1; }
   .mobile-notice { display: block; padding: 4px 23px; color: var(--green); font-size: 13px; }
   .editor { padding-top: 16px; }
-  .editor-body, .markdown-preview { min-height: 250px; }
+  .editor-toolbar button { min-height: 44px; }
 }

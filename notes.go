@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"io"
@@ -49,6 +50,10 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request, signedIn user, s
 	}
 	data.User = signedIn
 	data.Notes = entries
+	if data.Editing {
+		data.EditorStyleNonce = rand.Text()
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; style-src 'self' 'nonce-"+data.EditorStyleNonce+"'")
+	}
 	a.render(w, status, "workspace", data)
 }
 
@@ -124,14 +129,20 @@ func (a *app) previewMarkdown(w http.ResponseWriter, r *http.Request, _ user) {
 		http.Error(w, "请使用 UTF-8 文本。", http.StatusBadRequest)
 		return
 	}
-	var html bytes.Buffer
-	// Goldmark 的默认 HTML 渲染器会跳过原始 HTML 和危险 URL。
-	if err := a.markdown.Convert(body, &html); err != nil {
+	html, err := a.renderMarkdown(body)
+	if err != nil {
 		serverError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(html.Bytes())
+	w.Write(html)
+}
+
+func (a *app) renderMarkdown(body []byte) ([]byte, error) {
+	var html bytes.Buffer
+	// Goldmark 的默认 HTML 渲染器会跳过原始 HTML 和危险 URL。
+	err := a.markdown.Convert(body, &html)
+	return html.Bytes(), err
 }
 
 func noteID(w http.ResponseWriter, r *http.Request) (int64, bool) {

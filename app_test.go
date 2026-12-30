@@ -121,3 +121,70 @@ func TestPrivateNotesThroughHTTP(t *testing.T) {
 	request(http.MethodPost, "/logout", nil, owner, http.StatusSeeOther)
 	request(http.MethodGet, "/", nil, owner, http.StatusSeeOther)
 }
+
+const editorMarkdown = "## 实时预览\n\n**加粗** ~~删除线~~\n\n- [x] 已完成\n\n| 列一 | 列二 |\n| --- | --- |\n| 甲 | 乙 |\n\n\x60\x60\x60go\nfmt.Println(1)\n\x60\x60\x60\n\n<script>alert(1)</script>\n\n[危险链接](javascript:alert%281%29)"
+
+func checkRenderedMarkdown(t *testing.T, html string) {
+	t.Helper()
+	for _, want := range []string{"<h2>实时预览</h2>", "<strong>加粗</strong>", "<del>删除线</del>", "type=\"checkbox\"", "<table>", "<code class=\"language-go\">"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("preview is missing %q", want)
+		}
+	}
+	for _, unsafe := range []string{"<script>alert(1)</script>", "href=\"javascript:"} {
+		if strings.Contains(html, unsafe) {
+			t.Errorf("preview contains unsafe HTML %q", unsafe)
+		}
+	}
+}
+
+func TestMarkdownEditorUsesOneEditingSurface(t *testing.T) {
+	request, register := newTestClient(t)
+	owner := register("编辑器测试")
+	request(http.MethodPost, "/markdown/preview", nil, nil, http.StatusUnauthorized)
+	newPage := request(http.MethodGet, "/notes/new", nil, owner, http.StatusOK).Body.String()
+	for _, want := range []string{"data-markdown-action=\"bold\"", "data-markdown-action=\"task\"", "data-markdown-action=\"table\"", "id=\"live-editor\"", "src=\"/static/editor.js\""} {
+		if !strings.Contains(newPage, want) {
+			t.Errorf("editor is missing %q", want)
+		}
+	}
+	if strings.Contains(newPage, "data-editor-modes") || strings.Contains(newPage, "id=\"markdown-preview\"") {
+		t.Error("the editor should not have a separate preview surface")
+	}
+
+	saved := request(http.MethodPost, "/notes", url.Values{"title": {"Markdown 测试"}, "body": {editorMarkdown}}, owner, http.StatusSeeOther)
+	page := request(http.MethodGet, saved.Header().Get("Location"), nil, owner, http.StatusOK).Body.String()
+	if !strings.Contains(page, "## 实时预览\n\n**加粗**") {
+		t.Error("saved Markdown source is missing from the editor")
+	}
+	if strings.Contains(page, "<script>alert(1)</script>") {
+		t.Error("saved Markdown source should be escaped")
+	}
+}
+
+func TestMarkdownPreviewResponse(t *testing.T) {
+	app, err := newApp(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"markdown", editorMarkdown, http.StatusOK},
+		{"limit", strings.Repeat("a", maxNoteBytes), http.StatusOK},
+		{"too large", strings.Repeat("a", maxNoteBytes+1), http.StatusRequestEntityTooLarge},
+		{"invalid UTF-8", "\xff", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			app.previewMarkdown(response, httptest.NewRequest(http.MethodPost, "/markdown/preview", strings.NewReader(tc.body)), user{})
+			if response.Code != tc.want {
+				t.Fatalf("preview returned %d, want %d", response.Code, tc.want)
+			}
+			if tc.name == "markdown" {
+				checkRenderedMarkdown(t, response.Body.String())
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@
 <html lang="zh-CN">
 <head>
   {{template "head" .}}
+  {{if .Editing}}<script src="/static/editor.js" nonce="{{.EditorStyleNonce}}" defer></script>{{end}}
   <title>{{if .Note.Title}}{{.Note.Title}}{{else if .Editing}}新建笔记{{else}}我的笔记{{end}} · 青笺</title>
 </head>
 <body>
@@ -60,17 +61,24 @@
         <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}" method="post">
           <label class="sr-only" for="note-title">笔记标题</label>
           <input id="note-title" class="editor-title" name="title" value="{{.Note.Title}}" placeholder="未命名笔记" autocomplete="off" {{if not .Note.ID}}autofocus{{end}}>
-          <div class="editor-toolbar">
-            <div class="editor-modes" aria-label="编辑器视图" data-editor-modes hidden>
-              <button type="button" data-mode="edit" aria-pressed="true" aria-controls="note-body">编辑</button>
-              <button type="button" data-mode="preview" aria-pressed="false" aria-controls="markdown-preview">预览</button>
-            </div>
-            <span class="markdown-label">Markdown</span>
+          <div class="editor-toolbar" role="group" aria-label="Markdown 格式" data-markdown-tools hidden>
+            <button type="button" data-markdown-action="heading">标题</button>
+            <button type="button" data-markdown-action="bold" aria-keyshortcuts="Control+b Meta+b" title="加粗（Ctrl/⌘ + B）"><b>B</b><span class="sr-only">加粗</span></button>
+            <button type="button" data-markdown-action="italic" aria-keyshortcuts="Control+i Meta+i" title="斜体（Ctrl/⌘ + I）"><i>I</i><span class="sr-only">斜体</span></button>
+            <button type="button" data-markdown-action="strike" title="删除线"><s>S</s><span class="sr-only">删除线</span></button>
+            <button type="button" data-markdown-action="bullet">无序列表</button>
+            <button type="button" data-markdown-action="ordered">有序列表</button>
+            <button type="button" data-markdown-action="task">任务列表</button>
+            <button type="button" data-markdown-action="quote">引用</button>
+            <button type="button" data-markdown-action="link" aria-keyshortcuts="Control+k Meta+k" title="链接（Ctrl/⌘ + K）">链接</button>
+            <button type="button" data-markdown-action="code">行内代码</button>
+            <button type="button" data-markdown-action="code-block">代码块</button>
+            <button type="button" data-markdown-action="table">表格</button>
           </div>
-          <label class="sr-only" for="note-body">Markdown 正文</label>
+          <label id="note-body-label" class="sr-only" for="note-body">Markdown 正文</label>
           <textarea id="note-body" class="editor-body" name="body" placeholder="从这里开始写下你的想法…" spellcheck="false">
 {{.Note.Body}}</textarea>
-          <div id="markdown-preview" class="markdown-preview" aria-label="Markdown 预览" hidden></div>
+          <div id="live-editor" hidden></div>
         </form>
         <footer class="editor-footer">
           {{if .Note.UpdatedAt}}<span>更新于 {{fullDate .Note.UpdatedAt}}</span>{{end}}

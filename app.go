@@ -37,9 +37,12 @@ type pageData struct {
 	Notes            []note
 	Note             note
 	Editing          bool
+	EditorStyleNonce string
 	Error            string
 	Status           string
 }
+
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
 func newApp(store *store, secureCookie bool) (*app, error) {
 	templates, err := template.New("pages").Funcs(template.FuncMap{
@@ -97,7 +100,7 @@ func (a *app) routes() http.Handler {
 
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
