@@ -34,20 +34,29 @@ type pageData struct {
 	Register         bool
 	Username         string
 	User             user
+	Categories       []category
+	CategoryID       int64
+	CategoryQuery    string
+	CategoryName     string
+	CategoryError    string
 	Notes            []note
 	Note             note
 	Editing          bool
 	EditorStyleNonce string
+	DraftKey         string
 	Error            string
 	Status           string
 }
 
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
+func shortDate(ms int64) string { return time.UnixMilli(ms).Format("01/02") }
+func fullDate(ms int64) string  { return time.UnixMilli(ms).Format("2006年01月02日 15:04") }
+
 func newApp(store *store, secureCookie bool) (*app, error) {
 	templates, err := template.New("pages").Funcs(template.FuncMap{
-		"shortDate": func(ms int64) string { return time.UnixMilli(ms).Format("01/02") },
-		"fullDate":  func(ms int64) string { return time.UnixMilli(ms).Format("2006年01月02日 15:04") },
+		"shortDate": shortDate,
+		"fullDate":  fullDate,
 		"initial": func(name string) string {
 			initial, _ := utf8.DecodeRuneInString(name)
 			return strings.ToUpper(string(initial))
@@ -81,6 +90,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /admin/users/{id}", a.requireAdmin(a.updateUser))
 
 	mux.HandleFunc("GET /{$}", a.requireUser(a.home))
+	mux.HandleFunc("POST /categories", a.requireUser(a.createCategory))
 	mux.HandleFunc("GET /notes/new", a.requireUser(a.newNote))
 	mux.HandleFunc("POST /notes", a.requireUser(a.saveNote))
 	mux.HandleFunc("GET /notes/{id}", a.requireUser(a.editNote))
@@ -118,7 +128,7 @@ func (a *app) requireUser(next func(http.ResponseWriter, *http.Request, user)) h
 	return func(w http.ResponseWriter, r *http.Request) {
 		signedIn, err := a.currentUser(r)
 		if errors.Is(err, sql.ErrNoRows) {
-			if r.URL.Path == "/markdown/preview" {
+			if r.URL.Path == "/markdown/preview" || (r.Method == http.MethodPost && wantsJSON(r)) {
 				http.Error(w, "登录已过期，请重新登录。", http.StatusUnauthorized)
 				return
 			}

@@ -15,22 +15,39 @@
       </header>
       <div class="sidebar-tools">
         <h1>我的笔记</h1>
-        <a class="button button-primary new-note" href="/notes/new"><span aria-hidden="true">+</span> 新建笔记</a>
+        <a class="button button-primary new-note" href="/notes/new{{.CategoryQuery}}"><span aria-hidden="true">+</span> 新建笔记</a>
       </div>
+      <section class="sidebar-categories" aria-label="笔记分类">
+        <nav class="category-list" aria-label="按分类筛选">
+          <a href="/"{{if not .CategoryID}} aria-current="page"{{end}}>全部笔记</a>
+          {{range .Categories}}
+            <a href="/?category={{.ID}}"{{if eq $.CategoryID .ID}} aria-current="page"{{end}} title="{{.Name}}">{{.Name}}</a>
+          {{end}}
+        </nav>
+        <details class="create-category"{{if .CategoryError}} open{{end}}>
+          <summary>新建分类</summary>
+          <form action="/categories{{.CategoryQuery}}" method="post" data-create-category>
+            <input type="hidden" name="category_owner" value="{{.User.ID}}">
+            <label class="sr-only" for="category-name">分类名称</label>
+            <input id="category-name" name="name" value="{{.CategoryName}}" placeholder="分类名称" autocomplete="off" required{{if .CategoryError}} aria-invalid="true" aria-describedby="category-error"{{end}}>
+            <button class="button button-outline" type="submit">创建</button>
+            {{if .CategoryError}}<p id="category-error" class="notice error" role="alert">{{.CategoryError}}</p>{{end}}
+          </form>
+        </details>
+      </section>
       {{if and .Status (not .Editing)}}<p class="mobile-notice" role="status">{{.Status}}</p>{{end}}
-      <nav class="note-list" aria-label="笔记列表">
+      <nav class="note-list" aria-label="笔记列表" data-category-id="{{.CategoryID}}">
         {{range .Notes}}
-          <a class="note-link" href="/notes/{{.ID}}"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>
+          <a class="note-link" href="/notes/{{.ID}}{{$.CategoryQuery}}"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>
             <span class="note-glyph" aria-hidden="true"></span>
             <span class="note-link-text">
               <span class="note-link-title">{{.Title}}</span>
-              {{if .Body}}<span class="note-link-excerpt">{{.Body}}</span>{{end}}
+              <span class="note-link-excerpt"{{if not .Body}} hidden{{end}}>{{.Body}}</span>
             </span>
             <span class="note-link-date" title="{{fullDate .UpdatedAt}}">{{shortDate .UpdatedAt}}</span>
           </a>
-        {{else}}
-          <p class="sidebar-empty">暂无笔记</p>
         {{end}}
+        <p class="sidebar-empty"{{if .Notes}} hidden{{end}}>暂无笔记</p>
       </nav>
       <footer class="account">
         <span class="avatar" aria-hidden="true">{{initial .User.Username}}</span>
@@ -44,7 +61,7 @@
     <main class="main-panel">
       <header class="workspace-header">
         <div class="workspace-heading">
-          <a class="mobile-back" href="/"><span aria-hidden="true">‹</span> 笔记列表</a>
+          <a class="mobile-back" href="/{{.CategoryQuery}}"><span aria-hidden="true">‹</span> 笔记列表</a>
           <span class="workspace-label">{{if .Editing}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else}}笔记本{{end}}</span>
         </div>
         <div class="workspace-actions">
@@ -56,11 +73,31 @@
       </header>
 
       {{if .Editing}}
+      <template id="note-link-template">
+        <a class="note-link" aria-current="page">
+          <span class="note-glyph" aria-hidden="true"></span>
+          <span class="note-link-text">
+            <span class="note-link-title"></span>
+            <span class="note-link-excerpt" hidden></span>
+          </span>
+          <span class="note-link-date"></span>
+        </a>
+      </template>
       <section class="editor">
         {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
-        <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}" method="post">
+        <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}{{.CategoryQuery}}" method="post">
+          <input type="hidden" name="note_owner" value="{{.User.ID}}">
+          <input type="hidden" name="draft_key" value="{{.DraftKey}}">
           <label class="sr-only" for="note-title">笔记标题</label>
           <input id="note-title" class="editor-title" name="title" value="{{.Note.Title}}" placeholder="未命名笔记" autocomplete="off" {{if not .Note.ID}}autofocus{{end}}>
+          <div class="editor-category">
+            <label for="note-category">分类</label>
+            <select id="note-category" name="category_id">
+              {{range .Categories}}
+                <option value="{{.ID}}"{{if eq $.Note.CategoryID .ID}} selected{{end}}>{{.Name}}</option>
+              {{end}}
+            </select>
+          </div>
           <div class="editor-toolbar" role="group" aria-label="Markdown 格式" data-markdown-tools hidden>
             <button type="button" data-markdown-action="heading">标题</button>
             <button type="button" data-markdown-action="bold" aria-keyshortcuts="Control+b Meta+b" title="加粗（Ctrl/⌘ + B）"><b>B</b><span class="sr-only">加粗</span></button>
@@ -86,12 +123,10 @@
           <div id="live-editor" hidden></div>
         </form>
         <footer class="editor-footer">
-          {{if .Note.UpdatedAt}}<span>更新于 {{fullDate .Note.UpdatedAt}}</span>{{end}}
-          {{if .Note.ID}}
-            <form action="/notes/{{.Note.ID}}/delete" method="post" data-confirm-delete>
-              <button class="button button-quiet delete-button" type="submit">删除笔记</button>
-            </form>
-          {{end}}
+          <span data-note-updated{{if not .Note.UpdatedAt}} hidden{{end}}>{{if .Note.UpdatedAt}}更新于 {{fullDate .Note.UpdatedAt}}{{end}}</span>
+          <form{{if .Note.ID}} action="/notes/{{.Note.ID}}/delete{{.CategoryQuery}}"{{else}} hidden{{end}} method="post" data-confirm-delete>
+            <button class="button button-quiet delete-button" type="submit">删除笔记</button>
+          </form>
         </footer>
       </section>
       {{else}}
@@ -101,11 +136,13 @@
         {{if .Notes}}
           <h2>打开一篇笔记</h2>
           <p>从左侧选择笔记，或新建一篇。</p>
+        {{else if .CategoryID}}
+          <h2>此分类暂无笔记</h2>
         {{else}}
           <h2>还没有笔记</h2>
           <p>新建第一篇笔记，用 Markdown 写下你的想法。</p>
         {{end}}
-        <a class="button button-primary" href="/notes/new"><span aria-hidden="true">+</span> 新建笔记</a>
+        <a class="button button-primary" href="/notes/new{{.CategoryQuery}}"><span aria-hidden="true">+</span> 新建笔记</a>
       </section>
       {{end}}
     </main>

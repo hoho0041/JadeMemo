@@ -51,6 +51,52 @@ INSERT INTO settings(id, registration_open) VALUES (1, 1);
 PRAGMA user_version = 1;
 `
 
+const draftMigration = `
+ALTER TABLE notes ADD COLUMN draft_key TEXT;
+CREATE UNIQUE INDEX notes_owner_draft ON notes(user_id, draft_key);
+PRAGMA user_version = 2;
+`
+
+const categoryMigration = `
+CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    UNIQUE(user_id, name_key),
+    UNIQUE(user_id, id)
+);
+INSERT INTO categories(user_id, name, name_key)
+SELECT id, 'Default', 'default' FROM users;
+CREATE TRIGGER users_default_category AFTER INSERT ON users BEGIN
+    INSERT INTO categories(user_id, name, name_key) VALUES (NEW.id, 'Default', 'default');
+END;
+
+CREATE TABLE categorized_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    draft_key TEXT,
+    category_id INTEGER NOT NULL,
+    FOREIGN KEY (user_id, category_id) REFERENCES categories(user_id, id)
+);
+INSERT INTO categorized_notes(id, user_id, title, body, updated_at, draft_key, category_id)
+SELECT notes.id, notes.user_id, notes.title, notes.body, notes.updated_at, notes.draft_key, categories.id
+FROM notes JOIN categories ON categories.user_id = notes.user_id AND categories.name_key = 'default';
+
+-- Copy the sequence as well as the rows so deleted note IDs are never reused.
+DELETE FROM sqlite_sequence WHERE name = 'categorized_notes';
+INSERT INTO sqlite_sequence(name, seq) SELECT 'categorized_notes', seq FROM sqlite_sequence WHERE name = 'notes';
+DROP TABLE notes;
+ALTER TABLE categorized_notes RENAME TO notes;
+CREATE INDEX notes_owner_updated ON notes(user_id, updated_at DESC, id DESC);
+CREATE INDEX notes_owner_category_updated ON notes(user_id, category_id, updated_at DESC, id DESC);
+CREATE UNIQUE INDEX notes_owner_draft ON notes(user_id, draft_key);
+PRAGMA user_version = 3;
+`
+
 type user struct {
 	ID       int64
 	Username string
@@ -59,10 +105,16 @@ type user struct {
 }
 
 type note struct {
-	ID        int64
-	Title     string
-	Body      string
-	UpdatedAt int64
+	ID         int64
+	Title      string
+	Body       string
+	UpdatedAt  int64
+	CategoryID int64
+}
+
+type category struct {
+	ID   int64
+	Name string
 }
 
 type store struct {
@@ -109,6 +161,16 @@ func initializeSchema(db *sql.DB) error {
 	}
 	if version == 0 {
 		if _, err := tx.Exec(baseSchema + adminMigration); err != nil {
+			return err
+		}
+	}
+	if version < 2 {
+		if _, err := tx.Exec(draftMigration); err != nil {
+			return err
+		}
+	}
+	if version < 3 {
+		if _, err := tx.Exec(categoryMigration); err != nil {
 			return err
 		}
 	}
@@ -218,11 +280,55 @@ func (s *store) deleteSession(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
-func (s *store) notes(ctx context.Context, userID int64) ([]note, error) {
+func (s *store) categories(ctx context.Context, userID int64) ([]category, error) {
 	rows, err := s.QueryContext(ctx, `
-		SELECT id, title, substr(body, 1, 160), updated_at
-		FROM notes WHERE user_id = ? ORDER BY updated_at DESC, id DESC
+		SELECT id, name FROM categories WHERE user_id = ?
+		ORDER BY (name_key = 'default') DESC, name_key
 	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var categories []category
+	for rows.Next() {
+		var entry category
+		if err := rows.Scan(&entry.ID, &entry.Name); err != nil {
+			return nil, err
+		}
+		categories = append(categories, entry)
+	}
+	return categories, rows.Err()
+}
+
+func (s *store) createCategory(ctx context.Context, userID int64, name string) (int64, error) {
+	var id int64
+	err := s.QueryRowContext(ctx, `
+		INSERT INTO categories (user_id, name, name_key) VALUES (?, ?, ?)
+		ON CONFLICT(user_id, name_key) DO NOTHING
+		RETURNING id
+	`, userID, name, strings.ToLower(name)).Scan(&id)
+	return id, err
+}
+
+func (s *store) ownsCategory(ctx context.Context, userID, categoryID int64) (bool, error) {
+	var exists bool
+	err := s.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM categories WHERE user_id = ? AND id = ?)",
+		userID, categoryID).Scan(&exists)
+	return exists, err
+}
+
+func (s *store) notes(ctx context.Context, userID, categoryID int64) ([]note, error) {
+	query := `
+		SELECT id, title, substr(body, 1, 160), updated_at
+		FROM notes WHERE user_id = ?
+	`
+	args := []any{userID}
+	if categoryID != 0 {
+		query += " AND category_id = ?"
+		args = append(args, categoryID)
+	}
+	rows, err := s.QueryContext(ctx, query+" ORDER BY updated_at DESC, id DESC", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -242,24 +348,47 @@ func (s *store) notes(ctx context.Context, userID int64) ([]note, error) {
 
 func (s *store) note(ctx context.Context, userID, noteID int64) (note, error) {
 	var entry note
-	err := s.QueryRowContext(ctx, "SELECT id, title, body, updated_at FROM notes WHERE user_id = ? AND id = ?",
-		userID, noteID).Scan(&entry.ID, &entry.Title, &entry.Body, &entry.UpdatedAt)
+	err := s.QueryRowContext(ctx, "SELECT id, title, body, updated_at, category_id FROM notes WHERE user_id = ? AND id = ?",
+		userID, noteID).Scan(&entry.ID, &entry.Title, &entry.Body, &entry.UpdatedAt, &entry.CategoryID)
 	return entry, err
 }
 
-func (s *store) createNote(ctx context.Context, userID int64, entry note) (int64, error) {
-	result, err := s.ExecContext(ctx, "INSERT INTO notes(user_id, title, body, updated_at) VALUES (?, ?, ?, ?)",
-		userID, entry.Title, entry.Body, time.Now().UnixMilli())
-	if err != nil {
-		return 0, err
+func noteExcerpt(body string) string {
+	count := 0
+	for i := range body {
+		if count == 160 {
+			body = body[:i]
+			break
+		}
+		count++
 	}
-	return result.LastInsertId()
+	return strings.Join(strings.Fields(body), " ")
 }
 
-func (s *store) updateNote(ctx context.Context, userID int64, entry note) error {
-	result, err := s.ExecContext(ctx, "UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE user_id = ? AND id = ?",
-		entry.Title, entry.Body, time.Now().UnixMilli(), userID, entry.ID)
-	return requireChangedRow(result, err)
+func (s *store) createNote(ctx context.Context, userID int64, entry note, draftKey string) (int64, int64, error) {
+	var id, categoryID int64
+	// A first save may have succeeded even if its response never reached the editor.
+	err := s.QueryRowContext(ctx, `
+		INSERT INTO notes(user_id, title, body, updated_at, draft_key, category_id)
+		VALUES (?, ?, ?, ?, NULLIF(?, ''),
+			COALESCE(NULLIF(?, 0), (SELECT id FROM categories WHERE user_id = ? AND name_key = 'default')))
+		ON CONFLICT(user_id, draft_key) DO UPDATE SET
+			title = excluded.title, body = excluded.body, updated_at = excluded.updated_at,
+			category_id = COALESCE(NULLIF(?, 0), notes.category_id)
+		RETURNING id, category_id
+	`, userID, entry.Title, entry.Body, entry.UpdatedAt, draftKey,
+		entry.CategoryID, userID, entry.CategoryID).Scan(&id, &categoryID)
+	return id, categoryID, err
+}
+
+func (s *store) updateNote(ctx context.Context, userID int64, entry note) (int64, error) {
+	var categoryID int64
+	err := s.QueryRowContext(ctx, `
+		UPDATE notes SET title = ?, body = ?, updated_at = ?, category_id = COALESCE(NULLIF(?, 0), category_id)
+		WHERE user_id = ? AND id = ?
+		RETURNING category_id
+	`, entry.Title, entry.Body, entry.UpdatedAt, entry.CategoryID, userID, entry.ID).Scan(&categoryID)
+	return categoryID, err
 }
 
 func (s *store) deleteNote(ctx context.Context, userID, noteID int64) error {

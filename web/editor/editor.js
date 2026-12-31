@@ -3,6 +3,7 @@ import { markdown } from "@codemirror/lang-markdown";
 import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
+import { enableAutosave } from "./autosave.js";
 import { formatEdit, maxTableSize } from "./format.js";
 import { inlinePreview } from "./preview.js";
 
@@ -10,6 +11,8 @@ const host = document.querySelector("#live-editor");
 const body = document.querySelector("#note-body");
 const toolbar = document.querySelector("[data-markdown-tools]");
 const form = document.querySelector("#note-form");
+
+if (form) enableAutosave(form);
 
 function applyFormat(view, action, options) {
   if (view.compositionStarted) return false;

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -41,6 +43,10 @@ func TestPagesOmitInstallButton(t *testing.T) {
 type testRequest func(method, path string, form url.Values, session *http.Cookie, want int) *httptest.ResponseRecorder
 
 func newTestClient(t *testing.T) (testRequest, func(string) *http.Cookie) {
+	return newTestClientWithAccept(t, "")
+}
+
+func newTestClientWithAccept(t *testing.T, accept string) (testRequest, func(string) *http.Cookie) {
 	t.Helper()
 	db, err := openStore(filepath.Join(t.TempDir(), "青笺 #test.db"))
 	if err != nil {
@@ -56,6 +62,9 @@ func newTestClient(t *testing.T) (testRequest, func(string) *http.Cookie) {
 	request := func(method, path string, form url.Values, session *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
 		if form != nil {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
@@ -120,6 +129,67 @@ func TestPrivateNotesThroughHTTP(t *testing.T) {
 	request(http.MethodGet, privatePath, nil, owner, http.StatusNotFound)
 	request(http.MethodPost, "/logout", nil, owner, http.StatusSeeOther)
 	request(http.MethodGet, "/", nil, owner, http.StatusSeeOther)
+}
+
+func TestNoteAutosave(t *testing.T) {
+	request, register := newTestClientWithAccept(t, "application/json")
+	owner := register("自动保存")
+	other := register("另一账号")
+	get := func(path string) string {
+		return request(http.MethodGet, path, nil, owner, http.StatusOK).Body.String()
+	}
+	post := func(path string, session *http.Cookie, form url.Values, want int) *httptest.ResponseRecorder {
+		return request(http.MethodPost, path, form, session, want)
+	}
+	page := get("/notes/new")
+	field := func(name string) string {
+		match := regexp.MustCompile("name=\"" + name + "\" value=\"([^\"]+)\"").FindStringSubmatch(page)
+		if len(match) != 2 {
+			t.Fatalf("new note is missing %q", name)
+		}
+		return match[1]
+	}
+	form := url.Values{"draft_key": {field("draft_key")}, "note_owner": {field("note_owner")},
+		"title": {"  第一版  "}, "body": {"第一行\r\n第二行"}}
+	post("/notes", nil, form, http.StatusUnauthorized)
+	post("/notes", other, form, http.StatusForbidden)
+	readSaved := func(path string) saveNoteResponse {
+		t.Helper()
+		resp := post(path, owner, form, http.StatusOK)
+		if resp.Header().Get("Content-Type") != "application/json; charset=utf-8" || resp.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("unexpected response headers %v", resp.Header())
+		}
+		var result saveNoteResponse
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	created := readSaved("/notes")
+	if created.Path == "" || created.Title != "第一版" || created.Excerpt != "第一行 第二行" || created.FullDate == "" {
+		t.Fatalf("unexpected first save response %+v", created)
+	}
+	form.Set("title", "重试后的标题")
+	if retried := readSaved("/notes"); retried.Path != created.Path || retried.Title != "重试后的标题" {
+		t.Fatalf("retry did not update the same note %+v", retried)
+	}
+	form.Del("draft_key")
+	form.Set("body", "更新正文")
+	post(created.Path, other, form, http.StatusNotFound)
+	updated := readSaved(created.Path)
+	if updated.Path != created.Path || updated.Excerpt != "更新正文" {
+		t.Fatalf("unexpected update response %+v", updated)
+	}
+	form.Set("body", strings.Repeat("a", maxNoteBytes+1))
+	if resp := post(created.Path, owner, form, http.StatusUnprocessableEntity); !strings.Contains(resp.Body.String(), "256 KB") {
+		t.Fatal("oversized note did not return a validation message")
+	}
+	if edited := get(created.Path); !strings.Contains(edited, "\n更新正文</textarea>") {
+		t.Fatal("the last confirmed body was not preserved")
+	}
+	if index := get("/"); strings.Count(index, "class=\"note-link\"") != 1 {
+		t.Fatal("the first-save retry produced duplicate notes")
+	}
 }
 
 const editorMarkdown = "## 实时预览\n\n**加粗** ~~删除线~~\n\n- [x] 已完成\n\n| 列一 | 列二 |\n| --- | --- |\n| 甲 | 乙 |\n\n\x60\x60\x60go\nfmt.Println(1)\n\x60\x60\x60\n\n<script>alert(1)</script>\n\n[危险链接](javascript:alert%281%29)"

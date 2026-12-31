@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -23,7 +26,7 @@ func (a *app) home(w http.ResponseWriter, r *http.Request, signedIn user) {
 }
 
 func (a *app) newNote(w http.ResponseWriter, r *http.Request, signedIn user) {
-	a.workspace(w, r, signedIn, http.StatusOK, pageData{Editing: true})
+	a.workspace(w, r, signedIn, http.StatusOK, pageData{Editing: true, DraftKey: rand.Text()})
 }
 
 func (a *app) editNote(w http.ResponseWriter, r *http.Request, signedIn user) {
@@ -43,14 +46,37 @@ func (a *app) editNote(w http.ResponseWriter, r *http.Request, signedIn user) {
 }
 
 func (a *app) workspace(w http.ResponseWriter, r *http.Request, signedIn user, status int, data pageData) {
-	entries, err := a.store.notes(r.Context(), signedIn.ID)
+	filterID, ok := categoryFilter(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	categories, err := a.store.categories(r.Context(), signedIn.ID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if filterID != 0 && !slices.ContainsFunc(categories, func(c category) bool { return c.ID == filterID }) {
+		http.NotFound(w, r)
+		return
+	}
+	entries, err := a.store.notes(r.Context(), signedIn.ID, filterID)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	data.User = signedIn
+	data.Categories = categories
+	data.CategoryID = filterID
+	data.CategoryQuery = categoryQuery(filterID)
 	data.Notes = entries
 	if data.Editing {
+		if data.Note.CategoryID == 0 {
+			data.Note.CategoryID = filterID
+			if filterID == 0 && len(categories) > 0 {
+				data.Note.CategoryID = categories[0].ID
+			}
+		}
 		data.EditorStyleNonce = rand.Text()
 		w.Header().Set("Content-Security-Policy", contentSecurityPolicy+"; style-src 'self' 'nonce-"+data.EditorStyleNonce+"'")
 	}
@@ -73,12 +99,39 @@ func (a *app) saveNote(w http.ResponseWriter, r *http.Request, signedIn user) {
 	if !parseForm(w, r, 1<<20) {
 		return
 	}
+	if owner := r.PostForm.Get("note_owner"); owner != "" && owner != strconv.FormatInt(signedIn.ID, 10) {
+		http.Error(w, "登录账号已切换，请切回原账号后再保存。", http.StatusForbidden)
+		return
+	}
 	entry.Title = strings.TrimSpace(r.PostForm.Get("title"))
 	if entry.Title == "" {
 		entry.Title = "未命名笔记"
 	}
 	entry.Body = strings.ReplaceAll(r.PostForm.Get("body"), "\r\n", "\n")
-	data := pageData{Editing: true, Note: entry}
+	draftKey := r.PostForm.Get("draft_key")
+	if len(draftKey) > 64 {
+		http.Error(w, "无法识别笔记草稿。", http.StatusBadRequest)
+		return
+	}
+	data := pageData{Editing: true, Note: entry, DraftKey: draftKey}
+	// An omitted category keeps the existing assignment, including on a draft retry.
+	entry.CategoryID = 0
+	if r.PostForm.Has("category_id") {
+		if id, ok := parseCategoryID(r.PostForm.Get("category_id")); ok {
+			owned, err := a.store.ownsCategory(r.Context(), signedIn.ID, id)
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			if owned {
+				entry.CategoryID = id
+				data.Note.CategoryID = id
+			}
+		}
+		if entry.CategoryID == 0 {
+			data.Error = "请选择有效的分类。"
+		}
+	}
 	switch {
 	case !utf8.ValidString(entry.Title) || !utf8.ValidString(entry.Body):
 		data.Error = "请使用 UTF-8 文本。"
@@ -88,20 +141,46 @@ func (a *app) saveNote(w http.ResponseWriter, r *http.Request, signedIn user) {
 		data.Error = "每篇笔记正文最多 256 KB。"
 	}
 	if data.Error != "" {
-		a.workspace(w, r, signedIn, http.StatusUnprocessableEntity, data)
+		if wantsJSON(r) {
+			http.Error(w, data.Error, http.StatusUnprocessableEntity)
+		} else {
+			a.workspace(w, r, signedIn, http.StatusUnprocessableEntity, data)
+		}
 		return
 	}
 
 	var err error
+	entry.UpdatedAt = time.Now().UnixMilli()
 	if entry.ID == 0 {
-		entry.ID, err = a.store.createNote(r.Context(), signedIn.ID, entry)
+		entry.ID, entry.CategoryID, err = a.store.createNote(r.Context(), signedIn.ID, entry, draftKey)
 	} else {
-		err = a.store.updateNote(r.Context(), signedIn.ID, entry)
+		entry.CategoryID, err = a.store.updateNote(r.Context(), signedIn.ID, entry)
 	}
-	if handleNoteError(w, r, err) {
-		http.Redirect(w, r, "/notes/"+strconv.FormatInt(entry.ID, 10)+"?saved=1", http.StatusSeeOther)
+	if !handleNoteError(w, r, err) {
+		return
 	}
+	path := "/notes/" + strconv.FormatInt(entry.ID, 10)
+	if !wantsJSON(r) {
+		http.Redirect(w, r, path+noteStatusQuery(r, "saved"), http.StatusSeeOther)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(saveNoteResponse{
+		Path: path, CategoryID: entry.CategoryID, Title: entry.Title, Excerpt: noteExcerpt(entry.Body),
+		ShortDate: shortDate(entry.UpdatedAt), FullDate: fullDate(entry.UpdatedAt),
+	})
 }
+
+type saveNoteResponse struct {
+	Path       string `json:"path"`
+	CategoryID int64  `json:"categoryId,string"`
+	Title      string `json:"title"`
+	Excerpt    string `json:"excerpt"`
+	ShortDate  string `json:"shortDate"`
+	FullDate   string `json:"fullDate"`
+}
+
+func wantsJSON(r *http.Request) bool { return r.Header.Get("Accept") == "application/json" }
 
 func (a *app) deleteNote(w http.ResponseWriter, r *http.Request, signedIn user) {
 	id, ok := noteID(w, r)
@@ -109,8 +188,16 @@ func (a *app) deleteNote(w http.ResponseWriter, r *http.Request, signedIn user) 
 		return
 	}
 	if handleNoteError(w, r, a.store.deleteNote(r.Context(), signedIn.ID, id)) {
-		http.Redirect(w, r, "/?deleted=1", http.StatusSeeOther)
+		http.Redirect(w, r, "/"+noteStatusQuery(r, "deleted"), http.StatusSeeOther)
 	}
+}
+
+func noteStatusQuery(r *http.Request, status string) string {
+	id, ok := categoryFilter(r)
+	if !ok || id == 0 {
+		return "?" + status + "=1"
+	}
+	return categoryQuery(id) + "&" + status + "=1"
 }
 
 func (a *app) previewMarkdown(w http.ResponseWriter, r *http.Request, _ user) {
