@@ -354,7 +354,8 @@ h1, h2, p { margin: 0; }
 #live-editor .cm-editor { width: 100%; min-width: 0; outline: none; }
 #live-editor .cm-scroller { font-family: inherit; }
 #live-editor .cm-content { min-height: clamp(320px, calc(100dvh - 265px), 730px); padding: 16px clamp(10px, 2vw, 22px); font-size: 16px; line-height: 1.65; }
-#live-editor .cm-line { padding-inline: 0; }
+/* Leave room for the caret centered on the insertion point. */
+#live-editor .cm-line { padding-inline: 1px; }
 #live-editor .cm-placeholder, .md-syntax { color: var(--muted); }
 #live-editor .md-heading { font-weight: 700; }
 .md-h1 { font-size: 1.85em; }
