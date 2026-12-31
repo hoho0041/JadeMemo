@@ -170,6 +170,14 @@ export function enableAutosave(form) {
     const error = document.querySelector(".editor .notice.error");
     if (error) error.hidden = true;
 
+    const shared = document.querySelector('.share-list a[aria-current="page"]');
+    if (shared) {
+      shared.textContent = note.title;
+      const item = shared.closest("li");
+      item.querySelector("small").textContent = updated.textContent;
+      if (item.previousElementSibling) item.parentElement.prepend(item);
+    }
+
     const current = noteList.querySelector('[aria-current="page"]');
     if (filterID !== "0" && filterID !== note.categoryId) {
       current?.remove();

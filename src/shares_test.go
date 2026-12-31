@@ -68,8 +68,22 @@ func TestNoteSharingThroughHTTP(t *testing.T) {
 	request(http.MethodPost, publicLink, nil, nil, http.StatusMethodNotAllowed)
 	request(http.MethodGet, path, nil, other, http.StatusNotFound)
 	request(http.MethodPost, path, url.Values{"title": {"越权修改"}}, other, http.StatusNotFound)
-	if summary := get("/shares", owner); !strings.Contains(summary, publicLink) || strings.Contains(summary, otherLink) || strings.Contains(summary, "未分享的资料") {
+	summary := get("/shares", owner)
+	if !strings.Contains(summary, publicLink) || strings.Contains(summary, otherLink) || strings.Contains(summary, "未分享的资料") {
 		t.Fatal("the owner share list was not restricted to active shares for that account")
+	}
+	for _, want := range []string{
+		`class="workspace-page"`, `href="/shares" aria-current="page"`, `class="category-list"`,
+		`href="` + path + `?from=shares"`, `data-copy-share`, `action="` + path + `/unshare?from=shares"`,
+	} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("shares workspace is missing %q", want)
+		}
+	}
+	editor := get(path+"?from=shares", owner)
+	if !strings.Contains(editor, `id="note-form"`) || !strings.Contains(editor, `href="`+path+`?from=shares" aria-current="page"`) ||
+		!strings.Contains(editor, `class="mobile-back" href="/shares"`) {
+		t.Fatal("opening a shared note did not preserve its list and mobile return link")
 	}
 	if summary := get("/shares", other); strings.Contains(summary, publicLink) || !strings.Contains(summary, otherLink) {
 		t.Fatal("the other account saw the owner's link or did not see its own")

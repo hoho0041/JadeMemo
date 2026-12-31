@@ -1,44 +1,22 @@
-{{define "shares"}}
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  {{template "head" .}}
-  <title>我的分享 · 青笺</title>
-</head>
-<body>
-  <div class="shared-page">
-    <header class="shared-header">
-      {{template "brand" .}}
-      <a class="button button-quiet" href="/">返回笔记</a>
-    </header>
-    <main>
-      <h1>我的分享</h1>
-      {{if .Status}}<p class="share-feedback" role="status">{{.Status}}</p>{{end}}
-      {{if .SharedNotes}}
-        <ul class="share-list">
-          {{range .SharedNotes}}
-          <li>
-            <div class="share-list-heading">
-              <div class="share-list-title">
-                <h2><a href="/notes/{{.ID}}">{{.Title}}</a></h2>
-                <small>更新于 {{fullDate .UpdatedAt}}</small>
-              </div>
-              <form action="/notes/{{.ID}}/unshare?from=shares" method="post">
-                <input type="hidden" name="share_token" value="{{.ShareToken}}">
-                <button class="button button-quiet delete-button" type="submit">取消分享</button>
-              </form>
-            </div>
-            {{template "share-link" .ShareToken}}
-          </li>
-          {{end}}
-        </ul>
-      {{else}}
-        <p class="share-empty">暂无已分享的笔记。打开一篇笔记即可创建分享链接。</p>
-      {{end}}
-    </main>
-  </div>
-</body>
-</html>
+{{define "share-list"}}
+{{if and .Status (not .Editing)}}<p class="share-feedback" role="status">{{.Status}}</p>{{end}}
+{{if .SharedNotes}}
+  <ul class="share-list">
+    {{range .SharedNotes}}
+      <li>
+        <h2><a href="/notes/{{.ID}}?from=shares"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>{{.Title}}</a></h2>
+        <small>更新于 {{fullDate .UpdatedAt}}</small>
+        {{template "share-link" .ShareToken}}
+        <form action="/notes/{{.ID}}/unshare?from=shares" method="post">
+          <input type="hidden" name="share_token" value="{{.ShareToken}}">
+          <button class="button button-quiet delete-button" type="submit">取消分享</button>
+        </form>
+      </li>
+    {{end}}
+  </ul>
+{{else}}
+  <p class="sidebar-empty">暂无已分享的笔记。打开一篇笔记即可创建分享链接。</p>
+{{end}}
 {{end}}
 
 {{define "share-link"}}

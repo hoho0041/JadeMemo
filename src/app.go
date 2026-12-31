@@ -40,6 +40,7 @@ type pageData struct {
 	CategoryName     string
 	CategoryError    string
 	Notes            []note
+	ShowingShares    bool
 	SharedNotes      []note
 	Note             note
 	RenderedNote     template.HTML

@@ -38,7 +38,7 @@ func (a *app) editNote(w http.ResponseWriter, r *http.Request, signedIn user) {
 	if !handleNoteError(w, r, err) {
 		return
 	}
-	data := pageData{Editing: true, Note: entry}
+	data := pageData{Editing: true, Note: entry, ShowingShares: r.URL.Query().Get("from") == "shares"}
 	switch query := r.URL.Query(); {
 	case query.Get("saved") == "1":
 		data.Status = "已保存"
@@ -67,7 +67,11 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request, signedIn user, s
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := a.store.notes(r.Context(), signedIn.ID, filterID)
+	if data.ShowingShares {
+		data.SharedNotes, err = a.store.sharedNotes(r.Context(), signedIn.ID)
+	} else {
+		data.Notes, err = a.store.notes(r.Context(), signedIn.ID, filterID)
+	}
 	if err != nil {
 		serverError(w, err)
 		return
@@ -76,7 +80,6 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request, signedIn user, s
 	data.Categories = categories
 	data.CategoryID = filterID
 	data.CategoryQuery = categoryQuery(filterID)
-	data.Notes = entries
 	if data.Editing {
 		if data.Note.CategoryID == 0 {
 			data.Note.CategoryID = filterID

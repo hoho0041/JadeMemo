@@ -4,57 +4,71 @@
 <head>
   {{template "head" .}}
   {{if .Editing}}<script src="/static/editor.js" nonce="{{.EditorStyleNonce}}" defer></script>{{end}}
-  <title>{{if .Note.Title}}{{.Note.Title}}{{else if .Editing}}新建笔记{{else}}我的笔记{{end}} · 青笺</title>
+  <title>{{if .Note.Title}}{{.Note.Title}}{{else if .Editing}}新建笔记{{else if .ShowingShares}}我的分享{{else}}我的笔记{{end}} · 青笺</title>
 </head>
-<body>
+<body class="workspace-page">
   <div class="workspace{{if .Editing}} has-editor{{end}}">
-    <aside class="sidebar">
-      <header class="sidebar-header">
-        {{template "brand" .}}
-        {{if .User.IsAdmin}}<a class="button button-quiet admin-link" href="/admin">管理后台</a>{{end}}
-      </header>
-      <div class="sidebar-tools">
-        <div class="sidebar-tools-heading">
-          <h1>我的笔记</h1>
-          <a class="shares-link" href="/shares">我的分享</a>
+    <aside class="sidebar" aria-label="笔记本导航">
+      <div class="navigation-pane">
+        <header class="sidebar-header pane-header">{{template "brand" .}}</header>
+        <div class="navigation-scroll">
+          <nav class="workspace-nav" aria-label="工作区">
+            <a href="/"{{if and (not .CategoryID) (not .ShowingShares)}} aria-current="page"{{end}}><span class="note-glyph" aria-hidden="true"></span>全部笔记</a>
+            <a href="/shares"{{if .ShowingShares}} aria-current="page"{{end}} aria-controls="shares-pane"><span class="link-glyph" aria-hidden="true"></span>我的分享</a>
+            {{if .User.IsAdmin}}<a href="/admin"><span class="user-glyph" aria-hidden="true"></span>管理后台</a>{{end}}
+          </nav>
+          <section class="sidebar-categories" aria-labelledby="categories-heading">
+            <h2 id="categories-heading">分类</h2>
+            <nav class="category-list" aria-label="按分类筛选">
+              {{range .Categories}}
+                <a href="/?category={{.ID}}"{{if and (not $.ShowingShares) (eq $.CategoryID .ID)}} aria-current="page"{{end}} title="{{.Name}}">{{.Name}}</a>
+              {{end}}
+            </nav>
+            <details class="create-category"{{if .CategoryError}} open{{end}}>
+              <summary><span class="plus-glyph" aria-hidden="true"></span>新建分类</summary>
+              <form action="/categories{{.CategoryQuery}}" method="post" data-create-category>
+                <input type="hidden" name="category_owner" value="{{.User.ID}}">
+                <label class="sr-only" for="category-name">分类名称</label>
+                <input id="category-name" name="name" value="{{.CategoryName}}" placeholder="分类名称" autocomplete="off" required{{if .CategoryError}} aria-invalid="true" aria-describedby="category-error"{{end}}>
+                <button class="button button-outline" type="submit">创建</button>
+                {{if .CategoryError}}<p id="category-error" class="notice error" role="alert">{{.CategoryError}}</p>{{end}}
+              </form>
+            </details>
+          </section>
         </div>
-        <a class="button button-primary new-note" href="/notes/new{{.CategoryQuery}}"><span aria-hidden="true">+</span> 新建笔记</a>
       </div>
-      <section class="sidebar-categories" aria-label="笔记分类">
-        <nav class="category-list" aria-label="按分类筛选">
-          <a href="/"{{if not .CategoryID}} aria-current="page"{{end}}>全部笔记</a>
-          {{range .Categories}}
-            <a href="/?category={{.ID}}"{{if eq $.CategoryID .ID}} aria-current="page"{{end}} title="{{.Name}}">{{.Name}}</a>
-          {{end}}
-        </nav>
-        <details class="create-category"{{if .CategoryError}} open{{end}}>
-          <summary>新建分类</summary>
-          <form action="/categories{{.CategoryQuery}}" method="post" data-create-category>
-            <input type="hidden" name="category_owner" value="{{.User.ID}}">
-            <label class="sr-only" for="category-name">分类名称</label>
-            <input id="category-name" name="name" value="{{.CategoryName}}" placeholder="分类名称" autocomplete="off" required{{if .CategoryError}} aria-invalid="true" aria-describedby="category-error"{{end}}>
-            <button class="button button-outline" type="submit">创建</button>
-            {{if .CategoryError}}<p id="category-error" class="notice error" role="alert">{{.CategoryError}}</p>{{end}}
-          </form>
-        </details>
-      </section>
-      {{if and .Status (not .Editing)}}<p class="mobile-notice" role="status">{{.Status}}</p>{{end}}
-      <nav class="note-list" aria-label="笔记列表" data-category-id="{{.CategoryID}}">
-        {{range .Notes}}
-          <a class="note-link" href="/notes/{{.ID}}{{$.CategoryQuery}}"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>
-            <span class="note-glyph" aria-hidden="true"></span>
-            <span class="note-link-text">
-              <span class="note-link-heading">
-                <span class="note-link-title">{{.Title}}</span>
-                {{if .Shared}}<span class="share-badge">已分享</span>{{end}}
+      <section class="notes-pane" id="notes-pane" aria-label="我的笔记"{{if .ShowingShares}} hidden{{end}}>
+        <header class="notes-heading pane-header">
+          <h1>{{if .CategoryID}}{{range .Categories}}{{if eq $.CategoryID .ID}}{{.Name}}{{end}}{{end}}{{else}}我的笔记{{end}}</h1>
+          <a class="button button-primary new-note" href="/notes/new{{.CategoryQuery}}" aria-label="新建笔记"><span class="plus-glyph" aria-hidden="true"></span>新建</a>
+        </header>
+        {{if and .Status (not .Editing) (not .ShowingShares)}}<p class="mobile-notice" role="status">{{.Status}}</p>{{end}}
+        <nav class="note-list" aria-label="笔记列表" data-category-id="{{.CategoryID}}">
+          {{range .Notes}}
+            <a class="note-link" href="/notes/{{.ID}}{{$.CategoryQuery}}"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>
+              <span class="note-glyph" aria-hidden="true"></span>
+              <span class="note-link-text">
+                <span class="note-link-heading">
+                  <span class="note-link-title">{{.Title}}</span>
+                  {{if .Shared}}<span class="share-badge">已分享</span>{{end}}
+                </span>
+                <span class="note-link-excerpt"{{if not .Body}} hidden{{end}}>{{.Body}}</span>
               </span>
-              <span class="note-link-excerpt"{{if not .Body}} hidden{{end}}>{{.Body}}</span>
-            </span>
-            <span class="note-link-date" title="{{fullDate .UpdatedAt}}">{{shortDate .UpdatedAt}}</span>
-          </a>
-        {{end}}
-        <p class="sidebar-empty"{{if .Notes}} hidden{{end}}>暂无笔记</p>
-      </nav>
+              <span class="note-link-date" title="{{fullDate .UpdatedAt}}">{{shortDate .UpdatedAt}}</span>
+            </a>
+          {{end}}
+          <p class="sidebar-empty"{{if .Notes}} hidden{{end}}>暂无笔记</p>
+        </nav>
+      </section>
+      <section class="notes-pane" id="shares-pane" aria-labelledby="shares-heading"{{if not .ShowingShares}} hidden{{end}}>
+        <header class="notes-heading pane-header">
+          <h1 id="shares-heading">我的分享</h1>
+          <a class="button button-primary new-note" href="/notes/new" aria-label="新建笔记"><span class="plus-glyph" aria-hidden="true"></span>新建</a>
+        </header>
+        <div class="shares-scroll" data-owner="{{.User.ID}}">
+          {{if .ShowingShares}}{{template "share-list" .}}{{end}}
+        </div>
+      </section>
       <footer class="account">
         <span class="avatar" aria-hidden="true">{{initial .User.Username}}</span>
         <span class="account-name">{{.User.Username}}</span>
@@ -65,18 +79,71 @@
     </aside>
 
     <main class="main-panel">
-      <header class="workspace-header">
-        <div class="workspace-heading">
-          <a class="mobile-back" href="/{{.CategoryQuery}}"><span aria-hidden="true">‹</span> 笔记列表</a>
-          <span class="workspace-label">{{if .Editing}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else}}笔记本{{end}}</span>
-        </div>
-        <div class="workspace-actions">
+      <div class="workspace-controls">
+        <header class="workspace-header pane-header">
+          <div class="workspace-heading">
+            <a class="mobile-back" href="{{if .ShowingShares}}/shares{{else}}/{{.CategoryQuery}}{{end}}"><span class="back-glyph" aria-hidden="true"></span>{{if .ShowingShares}}我的分享{{else}}笔记列表{{end}}</a>
+            <span class="note-glyph" aria-hidden="true"></span>
+            <span class="workspace-label">{{if .Editing}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else}}笔记本{{end}}</span>
+          </div>
           {{if .Editing}}
             <span class="save-status" role="status" data-save-status>{{.Status}}</span>
-            <button class="button button-primary" type="submit" form="note-form">保存<span class="desktop-only">笔记</span></button>
+            <section class="editor-share" aria-label="笔记分享" data-share-panel{{if .Note.ShareToken}} data-shared{{end}}{{if not .Note.ID}} hidden{{end}}>
+              {{if .Note.ShareToken}}
+                <details>
+                  <summary class="button button-outline"><span class="link-glyph" aria-hidden="true"></span>已分享<span class="down-glyph" aria-hidden="true"></span></summary>
+                  <div class="share-settings">
+                    <p>持有链接的人可查看这篇笔记的最新内容。</p>
+                    {{template "share-link" .Note.ShareToken}}
+                    <form action="/notes/{{.Note.ID}}/unshare{{.CategoryQuery}}" method="post" data-revoke-share>
+                      <input type="hidden" name="share_token" value="{{.Note.ShareToken}}">
+                      <button class="button button-quiet delete-button" type="submit">取消分享</button>
+                    </form>
+                  </div>
+                </details>
+              {{end}}
+              <form{{if .Note.ID}} action="/notes/{{.Note.ID}}/share{{.CategoryQuery}}"{{end}} method="post" data-create-share{{if .Note.ShareToken}} hidden{{end}}>
+                <button class="button button-outline" type="submit" aria-label="创建分享链接"><span class="link-glyph" aria-hidden="true"></span>分享</button>
+              </form>
+            </section>
+            <button class="button button-primary save-note" type="submit" form="note-form" aria-label="保存笔记">保存</button>
           {{end}}
+        </header>
+
+        {{if .Editing}}
+        <div class="editor-toolbar" role="group" aria-label="Markdown 格式" data-markdown-tools hidden>
+          <div class="format-group">
+            <button type="button" data-markdown-action="heading">标题</button>
+            <button type="button" data-markdown-action="bold" aria-keyshortcuts="Control+b Meta+b" title="加粗（Ctrl/⌘ + B）"><b>B</b><span class="sr-only">加粗</span></button>
+            <button type="button" data-markdown-action="italic" aria-keyshortcuts="Control+i Meta+i" title="斜体（Ctrl/⌘ + I）"><i>I</i><span class="sr-only">斜体</span></button>
+            <button type="button" data-markdown-action="strike" title="删除线"><s>S</s><span class="sr-only">删除线</span></button>
+          </div>
+          <div class="format-group">
+            <button type="button" data-markdown-action="bullet" aria-label="无序列表" title="无序列表"><span class="list-glyph" aria-hidden="true"></span></button>
+            <button type="button" data-markdown-action="ordered" aria-label="有序列表" title="有序列表"><span class="list-glyph ordered-glyph" aria-hidden="true"></span></button>
+            <button type="button" data-markdown-action="task" aria-label="任务列表" title="任务列表"><span class="task-glyph" aria-hidden="true">✓</span></button>
+            <button type="button" data-markdown-action="quote" aria-label="引用" title="引用"><span class="quote-glyph" aria-hidden="true">“</span></button>
+          </div>
+          <div class="format-group">
+            <button type="button" data-markdown-action="link" aria-label="链接" aria-keyshortcuts="Control+k Meta+k" title="链接（Ctrl/⌘ + K）"><span class="link-glyph" aria-hidden="true"></span></button>
+            <button type="button" data-markdown-action="code">行内代码</button>
+            <button type="button" data-markdown-action="code-block">代码块</button>
+            <button type="button" data-markdown-action="table" aria-controls="table-size-picker" aria-expanded="false">表格</button>
+          </div>
+          <div id="table-size-picker" class="table-size-picker" role="group" aria-label="表格尺寸" hidden>
+            <div class="table-size-preview">
+              <p class="table-size-summary"><strong data-table-size></strong><span id="table-size-hint">首行为表头</span></p>
+              <div id="table-size-grid" class="table-size-grid" role="grid" aria-label="快速插入表格" aria-describedby="table-size-hint"></div>
+            </div>
+            <div class="table-size-custom" role="group" aria-label="自定义表格尺寸">
+              <label for="table-rows">行数（含表头）<select id="table-rows"></select></label>
+              <label for="table-columns">列数<select id="table-columns"></select></label>
+              <button type="button" class="button button-primary" data-insert-table>插入表格</button>
+            </div>
+          </div>
         </div>
-      </header>
+        {{end}}
+      </div>
 
       {{if .Editing}}
       <template id="note-link-template">
@@ -92,80 +159,43 @@
           <span class="note-link-date"></span>
         </a>
       </template>
-      <section class="editor">
-        {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
-        <section class="editor-share" aria-label="笔记分享" data-share-panel{{if .Note.ShareToken}} data-shared{{end}}{{if not .Note.ID}} hidden{{end}}>
-          {{if .Note.ShareToken}}
-            <div class="editor-share-heading">
-              <span class="share-badge">已分享</span>
-              <form action="/notes/{{.Note.ID}}/unshare{{.CategoryQuery}}" method="post" data-revoke-share>
-                <input type="hidden" name="share_token" value="{{.Note.ShareToken}}">
-                <button class="button button-quiet delete-button" type="submit">取消分享</button>
-              </form>
+      <div class="editor-scroll">
+        <section class="editor" aria-label="笔记内容">
+          {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+          <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}{{.CategoryQuery}}" method="post">
+            <input type="hidden" name="note_owner" value="{{.User.ID}}">
+            <input type="hidden" name="draft_key" value="{{.DraftKey}}">
+            <label class="sr-only" for="note-title">笔记标题</label>
+            <input id="note-title" class="editor-title" name="title" value="{{.Note.Title}}" placeholder="未命名笔记" autocomplete="off" {{if not .Note.ID}}autofocus{{end}}>
+            <div class="editor-category">
+              <label for="note-category"><span class="folder-glyph" aria-hidden="true"></span>分类</label>
+              <select id="note-category" name="category_id">
+                {{range .Categories}}
+                  <option value="{{.ID}}"{{if eq $.Note.CategoryID .ID}} selected{{end}}>{{.Name}}</option>
+                {{end}}
+              </select>
             </div>
-            <p>持有链接的人可免登录查看。保存的修改会同步到分享页面。</p>
-            {{template "share-link" .Note.ShareToken}}
-          {{else}}
-            <form{{if .Note.ID}} action="/notes/{{.Note.ID}}/share{{.CategoryQuery}}"{{end}} method="post" data-create-share>
-              <button class="button button-outline" type="submit">创建分享链接</button>
-            </form>
-          {{end}}
-        </section>
-        <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}{{.CategoryQuery}}" method="post">
-          <input type="hidden" name="note_owner" value="{{.User.ID}}">
-          <input type="hidden" name="draft_key" value="{{.DraftKey}}">
-          <label class="sr-only" for="note-title">笔记标题</label>
-          <input id="note-title" class="editor-title" name="title" value="{{.Note.Title}}" placeholder="未命名笔记" autocomplete="off" {{if not .Note.ID}}autofocus{{end}}>
-          <div class="editor-category">
-            <label for="note-category">分类</label>
-            <select id="note-category" name="category_id">
-              {{range .Categories}}
-                <option value="{{.ID}}"{{if eq $.Note.CategoryID .ID}} selected{{end}}>{{.Name}}</option>
-              {{end}}
-            </select>
-          </div>
-          <div class="editor-toolbar" role="group" aria-label="Markdown 格式" data-markdown-tools hidden>
-            <button type="button" data-markdown-action="heading">标题</button>
-            <button type="button" data-markdown-action="bold" aria-keyshortcuts="Control+b Meta+b" title="加粗（Ctrl/⌘ + B）"><b>B</b><span class="sr-only">加粗</span></button>
-            <button type="button" data-markdown-action="italic" aria-keyshortcuts="Control+i Meta+i" title="斜体（Ctrl/⌘ + I）"><i>I</i><span class="sr-only">斜体</span></button>
-            <button type="button" data-markdown-action="strike" title="删除线"><s>S</s><span class="sr-only">删除线</span></button>
-            <button type="button" data-markdown-action="bullet">无序列表</button>
-            <button type="button" data-markdown-action="ordered">有序列表</button>
-            <button type="button" data-markdown-action="task">任务列表</button>
-            <button type="button" data-markdown-action="quote">引用</button>
-            <button type="button" data-markdown-action="link" aria-keyshortcuts="Control+k Meta+k" title="链接（Ctrl/⌘ + K）">链接</button>
-            <button type="button" data-markdown-action="code">行内代码</button>
-            <button type="button" data-markdown-action="code-block">代码块</button>
-            <button type="button" data-markdown-action="table" aria-controls="table-size-picker" aria-expanded="false">表格</button>
-            <div id="table-size-picker" class="table-size-picker" role="group" aria-label="表格尺寸" hidden>
-              <div class="table-size-preview">
-                <p class="table-size-summary"><strong data-table-size></strong><span id="table-size-hint">首行为表头</span></p>
-                <div id="table-size-grid" class="table-size-grid" role="grid" aria-label="快速插入表格" aria-describedby="table-size-hint"></div>
-              </div>
-              <div class="table-size-custom" role="group" aria-label="自定义表格尺寸">
-                <label for="table-rows">行数（含表头）<select id="table-rows"></select></label>
-                <label for="table-columns">列数<select id="table-columns"></select></label>
-                <button type="button" class="button button-primary" data-insert-table>插入表格</button>
-              </div>
-            </div>
-          </div>
-          <label id="note-body-label" class="sr-only" for="note-body">Markdown 正文</label>
-          <textarea id="note-body" class="editor-body" name="body" placeholder="从这里开始写下你的想法…" spellcheck="false">
+            <label id="note-body-label" class="sr-only" for="note-body">Markdown 正文</label>
+            <textarea id="note-body" class="editor-body" name="body" placeholder="从这里开始写下你的想法…" spellcheck="false">
 {{.Note.Body}}</textarea>
-          <div id="live-editor" hidden></div>
-        </form>
-        <footer class="editor-footer">
-          <span data-note-updated{{if not .Note.UpdatedAt}} hidden{{end}}>{{if .Note.UpdatedAt}}更新于 {{fullDate .Note.UpdatedAt}}{{end}}</span>
-          <form{{if .Note.ID}} action="/notes/{{.Note.ID}}/delete{{.CategoryQuery}}"{{else}} hidden{{end}} method="post" data-confirm-delete>
-            <button class="button button-quiet delete-button" type="submit">删除笔记</button>
+            <div id="live-editor" hidden></div>
           </form>
-        </footer>
-      </section>
+        </section>
+      </div>
+      <footer class="editor-footer">
+        <span data-note-updated{{if not .Note.UpdatedAt}} hidden{{end}}>{{if .Note.UpdatedAt}}更新于 {{fullDate .Note.UpdatedAt}}{{end}}</span>
+        <form{{if .Note.ID}} action="/notes/{{.Note.ID}}/delete{{.CategoryQuery}}"{{else}} hidden{{end}} method="post" data-confirm-delete>
+          <button class="button button-quiet delete-button" type="submit">删除笔记</button>
+        </form>
+      </footer>
       {{else}}
       <section class="empty-state">
         <div class="empty-icon" aria-hidden="true"><span class="note-glyph"></span></div>
-        {{if .Status}}<p class="empty-notice" role="status">{{.Status}}</p>{{end}}
-        {{if .Notes}}
+        {{if and .Status (not .ShowingShares)}}<p class="empty-notice" role="status">{{.Status}}</p>{{end}}
+        {{if .ShowingShares}}
+          <h2>管理分享链接</h2>
+          <p>在笔记中点击「分享」即可创建链接。取消分享后，原链接会立即失效。</p>
+        {{else if .Notes}}
           <h2>打开一篇笔记</h2>
           <p>从左侧选择笔记，或新建一篇。</p>
         {{else if .CategoryID}}
@@ -174,7 +204,7 @@
           <h2>还没有笔记</h2>
           <p>新建第一篇笔记，用 Markdown 写下你的想法。</p>
         {{end}}
-        <a class="button button-primary" href="/notes/new{{.CategoryQuery}}"><span aria-hidden="true">+</span> 新建笔记</a>
+        <a class="button button-primary" href="/notes/new{{.CategoryQuery}}"><span class="plus-glyph" aria-hidden="true"></span>新建笔记</a>
       </section>
       {{end}}
     </main>

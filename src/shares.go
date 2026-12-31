@@ -45,19 +45,14 @@ func (a *app) unshareNote(w http.ResponseWriter, r *http.Request, signedIn user)
 }
 
 func (a *app) sharesPage(w http.ResponseWriter, r *http.Request, signedIn user) {
-	entries, err := a.store.sharedNotes(r.Context(), signedIn.ID)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	data := pageData{SharedNotes: entries}
+	data := pageData{ShowingShares: true}
 	switch query := r.URL.Query(); {
 	case query.Get("unshared") == "1":
 		data.Status = "已取消分享"
 	case query.Get("share_changed") == "1":
 		data.Status = "分享链接已更新，请重试"
 	}
-	a.render(w, http.StatusOK, "shares", data)
+	a.workspace(w, r, signedIn, http.StatusOK, data)
 }
 
 func (a *app) sharedNotePage(w http.ResponseWriter, r *http.Request) {
