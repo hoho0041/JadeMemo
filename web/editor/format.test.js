@@ -22,6 +22,16 @@ test("tables and code fences are inserted as separate Markdown blocks", () => {
   assert.equal(formatEdit(fence, 0, 3, "code-block").insert, fence + "\x60\n" + fence + "\n" + fence + "\x60");
 });
 
+test("table dimensions include the header and preserve selected text in the first cell", () => {
+  assert.deepEqual(formatEdit("甲|乙", 0, 3, "table", { rows: 3, columns: 4 }), {
+    from: 0, to: 3,
+    insert: "| 甲\\|乙 | 列二 | 列3 | 列4 |\n| --- | --- | --- | --- |\n| 内容 | 内容 | 内容 | 内容 |\n| 内容 | 内容 | 内容 | 内容 |",
+    anchor: 2, head: 6,
+  });
+  assert.equal(formatEdit("", 0, 0, "table", { rows: 1, columns: 1 }).insert, "| 列一 |\n| --- |");
+  assert.equal(formatEdit("甲\\|乙", 0, 4, "table", { rows: 1, columns: 1 }).insert, "| 甲\\|乙 |\n| --- |");
+});
+
 test("preview URLs allow ordinary links and reject executable URL schemes", () => {
   assert.equal(safeURL("/images/photo.png", true), "/images/photo.png");
   assert.equal(safeURL("https://example.org"), "https://example.org");

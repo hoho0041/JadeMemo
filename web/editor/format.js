@@ -10,6 +10,7 @@ const lineFormats = {
   task: () => "- [ ] ",
   quote: () => "> ",
 };
+export const maxTableSize = 20;
 
 function edit(from, to, insert, start, end = start) {
   return { from, to, insert, anchor: from + start, head: from + end };
@@ -28,7 +29,7 @@ function codeFence(text, minLength) {
   return "\x60".repeat(length);
 }
 
-export function formatEdit(value, from, to, action) {
+export function formatEdit(value, from, to, action, { rows = 2, columns = 2 } = {}) {
   const selected = value.slice(from, to);
   if (Object.hasOwn(lineFormats, action)) {
     const start = from ? value.lastIndexOf("\n", from - 1) + 1 : 0;
@@ -84,8 +85,16 @@ export function formatEdit(value, from, to, action) {
     return edit(from, to, prefix + text + padding + fence, prefix.length, prefix.length + text.length);
   }
   if (action === "table") {
-    const cell = (selected.trim() || "列一").replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
-    return insertBlock(value, from, to, "| ", cell, " | 列二 |\n| --- | --- |\n| 内容 | 内容 |", cell.length);
+    if (![rows, columns].every(size => Number.isInteger(size) && size >= 1 && size <= maxTableSize)) return null;
+    const cell = (selected.trim() || "列一").replace(/\s*\n\s*/g, " ")
+      .replace(/(\\*)\|/g, (pipe, backslashes) => backslashes.length % 2 ? pipe : backslashes + "\\|");
+    const headers = Array.from({ length: columns - 1 }, (_, index) => index === 0 ? "列二" : `列${index + 2}`);
+    const separator = Array(columns).fill("---");
+    const bodyRow = Array(columns).fill("内容");
+    const table = [[cell, ...headers], separator, ...Array(rows - 1).fill(bodyRow)]
+      .map(cells => cells.join(" | ") + " |")
+      .join("\n| ");
+    return insertBlock(value, from, to, "| ", table, "", cell.length);
   }
   return null;
 }

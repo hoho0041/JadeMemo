@@ -88,6 +88,8 @@ function appendInline(parent, node, source, base, from = node.from, to = node.to
       } else {
         parent.append(slice(child.from, child.to));
       }
+    } else if (child.name === "Escape") {
+      parent.append(slice(child.from + 1, child.to));
     } else if (!inlineMarkers.has(child.name)) {
       parent.append(slice(child.from, child.to));
     }
