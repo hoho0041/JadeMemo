@@ -138,9 +138,15 @@
             <button type="button" data-markdown-action="code-block">代码块</button>
             <button type="button" data-markdown-action="table" aria-controls="table-size-picker" aria-expanded="false">表格</button>
             <div id="table-size-picker" class="table-size-picker" role="group" aria-label="表格尺寸" hidden>
-              <label for="table-rows">行数（含表头）<select id="table-rows"></select></label>
-              <label for="table-columns">列数<select id="table-columns"></select></label>
-              <button type="button" class="button button-primary" data-insert-table>插入表格</button>
+              <div class="table-size-preview">
+                <p class="table-size-summary"><strong data-table-size></strong><span id="table-size-hint">首行为表头</span></p>
+                <div id="table-size-grid" class="table-size-grid" role="grid" aria-label="快速插入表格" aria-describedby="table-size-hint"></div>
+              </div>
+              <div class="table-size-custom" role="group" aria-label="自定义表格尺寸">
+                <label for="table-rows">行数（含表头）<select id="table-rows"></select></label>
+                <label for="table-columns">列数<select id="table-columns"></select></label>
+                <button type="button" class="button button-primary" data-insert-table>插入表格</button>
+              </div>
             </div>
           </div>
           <label id="note-body-label" class="sr-only" for="note-body">Markdown 正文</label>

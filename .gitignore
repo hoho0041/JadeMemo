@@ -1,4 +1,4 @@
 /data/
-/qingjian.exe
-/qingjian
-/node_modules/
+/dist/*
+!/dist/.gitkeep
+/src/node_modules/

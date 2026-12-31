@@ -4,13 +4,16 @@
 
 ## 启动
 
-需要 Go 1.25 或更新版本。首次运行会下载 Go 模块依赖。
+在 Windows 上，从项目根目录运行 `start.bat`。脚本会启动 `dist/qingjian.exe`，成品缺失时会自动调用 `build.bat`。更新源码后，先运行 `build.bat` 重新编译。编译需要 Go 1.25 或更新版本，首次编译会下载 Go 模块依赖。
+
+在 macOS 或 Linux 上，从项目根目录编译和启动。
 
 ```sh
-go run .
+go -C src build -o ../dist/qingjian .
+./dist/qingjian
 ```
 
-访问 `http://localhost:8080`，点击「创建账号」。注册使用用户名和密码，无需邮箱。SQLite 数据库会自动创建在 `data/qingjian.db`。笔记默认仅自己的账号可访问。
+访问 `http://localhost:8080`，点击「创建账号」。注册使用用户名和密码，无需邮箱。SQLite 数据库会自动创建在项目根目录的 `data/qingjian.db`。笔记默认仅自己的账号可访问。
 
 ## 管理后台
 
@@ -34,7 +37,7 @@ go run .
 
 ## 修改编辑器
 
-前端源码位于 `web/editor`。修改后运行 `npm ci`、`npm test` 和 `npm run build`，重新生成 Go 使用的静态资源。启动应用时只需 Go。
+前端源码位于 `src/web/editor`。修改后在 `src/` 中运行 `npm ci`、`npm test` 和 `npm run build`，重新生成 Go 使用的静态资源，然后重新编译应用。
 
 ## 配置
 
@@ -44,4 +47,4 @@ go run .
 | `NOTES_DB` | `data/qingjian.db` | SQLite 文件路径 |
 | `NOTES_SECURE_COOKIE` | `0` | 经 HTTPS 反向代理访问时设为 `1`，使会话 Cookie 仅经 HTTPS 发送 |
 
-手机访问其他设备上的服务时，使用可访问的 HTTPS 地址。建议由 HTTPS 反向代理保留原始 `Host` 并转发至 Go 服务。以 `go build .` 编译时，网页、样式和 PWA 资源会一同嵌入可执行文件。
+手机访问其他设备上的服务时，使用可访问的 HTTPS 地址。建议由 HTTPS 反向代理保留原始 `Host` 并转发至 Go 服务。编译时，网页、样式和 PWA 资源会一同嵌入可执行文件。

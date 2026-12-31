@@ -213,7 +213,11 @@ func TestMarkdownEditorUsesOneEditingSurface(t *testing.T) {
 	owner := register("编辑器测试")
 	request(http.MethodPost, "/markdown/preview", nil, nil, http.StatusUnauthorized)
 	newPage := request(http.MethodGet, "/notes/new", nil, owner, http.StatusOK).Body.String()
-	for _, want := range []string{"data-markdown-action=\"bold\"", "data-markdown-action=\"task\"", "data-markdown-action=\"table\"", "id=\"live-editor\"", "src=\"/static/editor.js\""} {
+	for _, want := range []string{
+		`data-markdown-action="bold"`, `data-markdown-action="task"`, `data-markdown-action="table"`,
+		`id="table-size-grid"`, `data-table-size`, `data-insert-table`,
+		`id="live-editor"`, `src="/static/editor.js"`,
+	} {
 		if !strings.Contains(newPage, want) {
 			t.Errorf("editor is missing %q", want)
 		}

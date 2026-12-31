@@ -1,5 +1,5 @@
 const cachePrefix = "qingjian-public-";
-const cacheName = cachePrefix + "v8";
+const cacheName = cachePrefix + "v9";
 const offlinePage = "/static/offline.html";
 const publicAssets = [
   offlinePage,
