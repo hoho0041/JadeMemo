@@ -40,7 +40,9 @@ type pageData struct {
 	CategoryName     string
 	CategoryError    string
 	Notes            []note
+	SharedNotes      []note
 	Note             note
+	RenderedNote     template.HTML
 	Editing          bool
 	EditorStyleNonce string
 	DraftKey         string
@@ -96,6 +98,10 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /notes/{id}", a.requireUser(a.editNote))
 	mux.HandleFunc("POST /notes/{id}", a.requireUser(a.saveNote))
 	mux.HandleFunc("POST /notes/{id}/delete", a.requireUser(a.deleteNote))
+	mux.HandleFunc("POST /notes/{id}/share", a.requireUser(a.shareNote))
+	mux.HandleFunc("POST /notes/{id}/unshare", a.requireUser(a.unshareNote))
+	mux.HandleFunc("GET /shares", a.requireUser(a.sharesPage))
+	mux.HandleFunc("GET /share/{token}", a.sharedNotePage)
 	mux.HandleFunc("POST /markdown/preview", a.requireUser(a.previewMarkdown))
 
 	mux.Handle("GET /static/", http.StripPrefix("/static", http.FileServerFS(a.assets)))

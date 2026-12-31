@@ -97,6 +97,12 @@ CREATE UNIQUE INDEX notes_owner_draft ON notes(user_id, draft_key);
 PRAGMA user_version = 3;
 `
 
+const shareMigration = `
+ALTER TABLE notes ADD COLUMN share_token TEXT;
+CREATE UNIQUE INDEX notes_share_token ON notes(share_token) WHERE share_token IS NOT NULL;
+PRAGMA user_version = 4;
+`
+
 type user struct {
 	ID       int64
 	Username string
@@ -110,6 +116,8 @@ type note struct {
 	Body       string
 	UpdatedAt  int64
 	CategoryID int64
+	Shared     bool
+	ShareToken string
 }
 
 type category struct {
@@ -171,6 +179,11 @@ func initializeSchema(db *sql.DB) error {
 	}
 	if version < 3 {
 		if _, err := tx.Exec(categoryMigration); err != nil {
+			return err
+		}
+	}
+	if version < 4 {
+		if _, err := tx.Exec(shareMigration); err != nil {
 			return err
 		}
 	}
@@ -320,7 +333,7 @@ func (s *store) ownsCategory(ctx context.Context, userID, categoryID int64) (boo
 
 func (s *store) notes(ctx context.Context, userID, categoryID int64) ([]note, error) {
 	query := `
-		SELECT id, title, substr(body, 1, 160), updated_at
+		SELECT id, title, substr(body, 1, 160), updated_at, share_token IS NOT NULL
 		FROM notes WHERE user_id = ?
 	`
 	args := []any{userID}
@@ -337,7 +350,7 @@ func (s *store) notes(ctx context.Context, userID, categoryID int64) ([]note, er
 	var notes []note
 	for rows.Next() {
 		var entry note
-		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Body, &entry.UpdatedAt); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Body, &entry.UpdatedAt, &entry.Shared); err != nil {
 			return nil, err
 		}
 		entry.Body = strings.Join(strings.Fields(entry.Body), " ")
@@ -348,8 +361,10 @@ func (s *store) notes(ctx context.Context, userID, categoryID int64) ([]note, er
 
 func (s *store) note(ctx context.Context, userID, noteID int64) (note, error) {
 	var entry note
-	err := s.QueryRowContext(ctx, "SELECT id, title, body, updated_at, category_id FROM notes WHERE user_id = ? AND id = ?",
-		userID, noteID).Scan(&entry.ID, &entry.Title, &entry.Body, &entry.UpdatedAt, &entry.CategoryID)
+	err := s.QueryRowContext(ctx, `
+		SELECT id, title, body, updated_at, category_id, COALESCE(share_token, '')
+		FROM notes WHERE user_id = ? AND id = ?
+	`, userID, noteID).Scan(&entry.ID, &entry.Title, &entry.Body, &entry.UpdatedAt, &entry.CategoryID, &entry.ShareToken)
 	return entry, err
 }
 
@@ -394,6 +409,52 @@ func (s *store) updateNote(ctx context.Context, userID int64, entry note) (int64
 func (s *store) deleteNote(ctx context.Context, userID, noteID int64) error {
 	result, err := s.ExecContext(ctx, "DELETE FROM notes WHERE user_id = ? AND id = ?", userID, noteID)
 	return requireChangedRow(result, err)
+}
+
+func (s *store) shareNote(ctx context.Context, userID, noteID int64, token string) error {
+	return requireChangedRow(s.ExecContext(ctx, `
+		UPDATE notes SET share_token = COALESCE(share_token, ?) WHERE user_id = ? AND id = ?
+	`, token, userID, noteID))
+}
+
+func (s *store) unshareNote(ctx context.Context, userID, noteID int64, token string) (bool, error) {
+	var stillShared bool
+	err := s.QueryRowContext(ctx, `
+		UPDATE notes SET share_token = CASE WHEN share_token = ? THEN NULL ELSE share_token END
+		WHERE user_id = ? AND id = ?
+		RETURNING share_token IS NOT NULL
+	`, token, userID, noteID).Scan(&stillShared)
+	return stillShared, err
+}
+
+func (s *store) sharedNotes(ctx context.Context, userID int64) ([]note, error) {
+	rows, err := s.QueryContext(ctx, `
+		SELECT id, title, updated_at, share_token FROM notes
+		WHERE user_id = ? AND share_token IS NOT NULL ORDER BY updated_at DESC, id DESC
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var notes []note
+	for rows.Next() {
+		var entry note
+		if err := rows.Scan(&entry.ID, &entry.Title, &entry.UpdatedAt, &entry.ShareToken); err != nil {
+			return nil, err
+		}
+		notes = append(notes, entry)
+	}
+	return notes, rows.Err()
+}
+
+func (s *store) sharedNote(ctx context.Context, token string) (note, error) {
+	var entry note
+	err := s.QueryRowContext(ctx, `
+		SELECT notes.title, notes.body FROM notes JOIN users ON users.id = notes.user_id
+		WHERE notes.share_token = ? AND users.enabled = 1
+	`, token).Scan(&entry.Title, &entry.Body)
+	return entry, err
 }
 
 func requireChangedRow(result sql.Result, err error) error {

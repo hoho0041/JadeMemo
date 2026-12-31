@@ -14,7 +14,10 @@
         {{if .User.IsAdmin}}<a class="button button-quiet admin-link" href="/admin">管理后台</a>{{end}}
       </header>
       <div class="sidebar-tools">
-        <h1>我的笔记</h1>
+        <div class="sidebar-tools-heading">
+          <h1>我的笔记</h1>
+          <a class="shares-link" href="/shares">我的分享</a>
+        </div>
         <a class="button button-primary new-note" href="/notes/new{{.CategoryQuery}}"><span aria-hidden="true">+</span> 新建笔记</a>
       </div>
       <section class="sidebar-categories" aria-label="笔记分类">
@@ -41,7 +44,10 @@
           <a class="note-link" href="/notes/{{.ID}}{{$.CategoryQuery}}"{{if eq $.Note.ID .ID}} aria-current="page"{{end}}>
             <span class="note-glyph" aria-hidden="true"></span>
             <span class="note-link-text">
-              <span class="note-link-title">{{.Title}}</span>
+              <span class="note-link-heading">
+                <span class="note-link-title">{{.Title}}</span>
+                {{if .Shared}}<span class="share-badge">已分享</span>{{end}}
+              </span>
               <span class="note-link-excerpt"{{if not .Body}} hidden{{end}}>{{.Body}}</span>
             </span>
             <span class="note-link-date" title="{{fullDate .UpdatedAt}}">{{shortDate .UpdatedAt}}</span>
@@ -77,7 +83,10 @@
         <a class="note-link" aria-current="page">
           <span class="note-glyph" aria-hidden="true"></span>
           <span class="note-link-text">
-            <span class="note-link-title"></span>
+            <span class="note-link-heading">
+              <span class="note-link-title"></span>
+              <span class="share-badge" hidden>已分享</span>
+            </span>
             <span class="note-link-excerpt" hidden></span>
           </span>
           <span class="note-link-date"></span>
@@ -85,6 +94,23 @@
       </template>
       <section class="editor">
         {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+        <section class="editor-share" aria-label="笔记分享" data-share-panel{{if .Note.ShareToken}} data-shared{{end}}{{if not .Note.ID}} hidden{{end}}>
+          {{if .Note.ShareToken}}
+            <div class="editor-share-heading">
+              <span class="share-badge">已分享</span>
+              <form action="/notes/{{.Note.ID}}/unshare{{.CategoryQuery}}" method="post" data-revoke-share>
+                <input type="hidden" name="share_token" value="{{.Note.ShareToken}}">
+                <button class="button button-quiet delete-button" type="submit">取消分享</button>
+              </form>
+            </div>
+            <p>持有链接的人可免登录查看。保存的修改会同步到分享页面。</p>
+            {{template "share-link" .Note.ShareToken}}
+          {{else}}
+            <form{{if .Note.ID}} action="/notes/{{.Note.ID}}/share{{.CategoryQuery}}"{{end}} method="post" data-create-share>
+              <button class="button button-outline" type="submit">创建分享链接</button>
+            </form>
+          {{end}}
+        </section>
         <form id="note-form" class="editor-form" action="{{if .Note.ID}}/notes/{{.Note.ID}}{{else}}/notes{{end}}{{.CategoryQuery}}" method="post">
           <input type="hidden" name="note_owner" value="{{.User.ID}}">
           <input type="hidden" name="draft_key" value="{{.DraftKey}}">

@@ -39,8 +39,15 @@ func (a *app) editNote(w http.ResponseWriter, r *http.Request, signedIn user) {
 		return
 	}
 	data := pageData{Editing: true, Note: entry}
-	if r.URL.Query().Get("saved") == "1" {
+	switch query := r.URL.Query(); {
+	case query.Get("saved") == "1":
 		data.Status = "已保存"
+	case query.Get("shared") == "1" && entry.ShareToken != "":
+		data.Status = "已创建分享链接"
+	case query.Get("unshared") == "1" && entry.ShareToken == "":
+		data.Status = "已取消分享"
+	case query.Get("share_changed") == "1":
+		data.Status = "分享链接已更新，请重试"
 	}
 	a.workspace(w, r, signedIn, http.StatusOK, data)
 }

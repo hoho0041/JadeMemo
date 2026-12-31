@@ -131,7 +131,7 @@ func TestCategoryMigrationPreservesNotes(t *testing.T) {
 	var count int
 	if err := db.QueryRowContext(ctx, `
 		SELECT count(*) FROM notes JOIN categories ON categories.id = notes.category_id AND categories.user_id = notes.user_id
-		WHERE categories.name = 'Default' AND
+		WHERE categories.name = 'Default' AND notes.share_token IS NULL AND
 			((notes.id = 5 AND title = 'first note' AND body = 'body one' AND updated_at = 10 AND draft_key = 'legacy-draft') OR
 			 (notes.id = 6 AND title = 'second note' AND body = 'body two' AND updated_at = 20 AND draft_key IS NULL))
 	`).Scan(&count); err != nil || count != 2 {

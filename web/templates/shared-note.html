@@ -1,0 +1,30 @@
+{{define "shared-note"}}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  {{template "head" .}}
+  <title>{{if .Error}}分享链接不可用{{else}}{{.Note.Title}}{{end}} · 青笺</title>
+</head>
+<body>
+  <div class="shared-page">
+    <header class="shared-header">
+      {{template "brand" .}}
+    </header>
+    <main class="shared-article">
+      {{if .Error}}
+        <h1>分享链接不可用</h1>
+        <p>{{.Error}}</p>
+      {{else}}
+        <article>
+          <header>
+            <span class="share-badge">共享笔记</span>
+            <h1>{{.Note.Title}}</h1>
+          </header>
+          <div class="shared-markdown">{{.RenderedNote}}</div>
+        </article>
+      {{end}}
+    </main>
+  </div>
+</body>
+</html>
+{{end}}

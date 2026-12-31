@@ -106,7 +106,9 @@ export function enableAutosave(form) {
   const status = document.querySelector("[data-save-status]");
   const updated = document.querySelector("[data-note-updated]");
   const deleteForm = document.querySelector("[data-confirm-delete]");
-  const navigationForms = document.querySelectorAll('form[action="/logout"], [data-create-category]');
+  const sharePanel = document.querySelector("[data-share-panel]");
+  const createShareForm = sharePanel.querySelector("[data-create-share]");
+  const navigationForms = document.querySelectorAll('form[action="/logout"], [data-create-category], [data-revoke-share]');
   const noteList = document.querySelector(".note-list");
   const filterID = noteList.dataset.categoryId;
   const filterQuery = filterID === "0" ? "" : "?category=" + filterID;
@@ -159,6 +161,8 @@ export function enableAutosave(form) {
       document.querySelector(".workspace-label").textContent = "编辑笔记";
       deleteForm.action = note.path + "/delete" + filterQuery;
       deleteForm.hidden = false;
+      if (createShareForm) createShareForm.action = note.path + "/share" + filterQuery;
+      sharePanel.hidden = false;
     }
     document.title = note.title + " · 青笺";
     updated.textContent = "更新于 " + note.fullDate;
@@ -173,6 +177,7 @@ export function enableAutosave(form) {
       return;
     }
     const link = current || linkTemplate.content.firstElementChild.cloneNode(true);
+    if (!current) link.querySelector(".share-badge").hidden = !sharePanel.hasAttribute("data-shared");
     link.href = path;
     link.querySelector(".note-link-title").textContent = note.title;
     const excerpt = link.querySelector(".note-link-excerpt");
@@ -202,14 +207,14 @@ export function enableAutosave(form) {
     if (document.hidden && autosave.pending()) void autosave.flush();
   });
 
-  async function saveBeforeLeaving(leave) {
+  async function saveBeforeLeaving(leave, allowDiscard = true) {
     if (leaving) return;
     leaving = true;
     const saved = await autosave.flush();
     leaving = false;
     if (deleting) return;
     if (!saved) {
-      if (!window.confirm("还有改动未保存，确定离开并放弃这些改动吗？")) return;
+      if (!allowDiscard || !window.confirm("还有改动未保存，确定离开并放弃这些改动吗？")) return;
       autosave.stop();
     }
     leave();
@@ -231,6 +236,12 @@ export function enableAutosave(form) {
       void saveBeforeLeaving(() => navigationForm.submit());
     });
   }
+
+  createShareForm?.addEventListener("submit", (event) => {
+    if (event.defaultPrevented || !autosave.pending()) return;
+    event.preventDefault();
+    void saveBeforeLeaving(() => createShareForm.submit(), false);
+  });
 
   deleteForm.addEventListener("submit", (event) => {
     if (event.defaultPrevented) return;
