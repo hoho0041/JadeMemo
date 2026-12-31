@@ -16,15 +16,21 @@ function edit(from, to, insert, start, end = start) {
   return { from, to, insert, anchor: from + start, head: from + end };
 }
 
+export function blockSpacing(left, right) {
+  return {
+    prefix: left ? "\n".repeat(2 - left.match(/\n{0,2}$/)[0].length) : "",
+    suffix: right ? "\n".repeat(2 - right.match(/^\n{0,2}/)[0].length) : "",
+  };
+}
+
 function insertBlock(value, from, to, before, content, after, selectionLength) {
-  const left = value.slice(Math.max(0, from - 2), from);
-  const right = value.slice(to, to + 2);
-  const prefix = (from ? "\n".repeat(2 - left.match(/\n*$/)[0].length) : "") + before;
-  const suffix = after + (to < value.length ? "\n".repeat(2 - right.match(/^\n*/)[0].length) : "");
+  const { prefix: leading, suffix: trailing } = blockSpacing(value.slice(Math.max(0, from - 2), from), value.slice(to, to + 2));
+  const prefix = leading + before;
+  const suffix = after + trailing;
   return edit(from, to, prefix + content + suffix, prefix.length, prefix.length + selectionLength);
 }
 
-function codeFence(text, minLength) {
+export function codeFence(text, minLength) {
   const length = (text.match(/\x60+/g) ?? []).reduce((max, run) => Math.max(max, run.length + 1), minLength);
   return "\x60".repeat(length);
 }

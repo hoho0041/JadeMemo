@@ -5,6 +5,7 @@ import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view
 import { GFM } from "@lezer/markdown";
 import { enableAutosave } from "./autosave.js";
 import { formatEdit, maxTableSize } from "./format.js";
+import { pasteMarkdown } from "./paste.js";
 import { inlinePreview } from "./preview.js";
 
 const host = document.querySelector("#live-editor");
@@ -166,6 +167,7 @@ if (host && body && toolbar && form) {
       placeholder(body.placeholder),
       drawSelection(),
       history(),
+      Prec.high(pasteMarkdown),
       markdown({ extensions: GFM, completeHTMLTags: false }),
       inlinePreview,
       Prec.high(keymap.of([
